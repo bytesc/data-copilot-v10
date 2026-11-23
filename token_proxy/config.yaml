@@ -9,6 +9,13 @@
 # plain text files referenced by name. Callers only ever see their proxy key.
 # ============================================================================
 
+# Validation: `server.host` / `server.port`, `proxy_keys_dir` and `keys` are
+# STRUCTURAL - an invalid value aborts startup with a clear [FATAL] message.
+# `timeout` and `trust_proxy` have defaults: a missing key uses its default, and
+# a value with the wrong format (e.g. a quoted string where a boolean is
+# expected) is reported as a startup [WARNING] and replaced by the default
+# (never aborting startup). See token_proxy/proxy.py.
+
 server:
   host: "0.0.0.0"
   port: 8088

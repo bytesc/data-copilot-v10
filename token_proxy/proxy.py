@@ -87,6 +87,26 @@ DROP_RESPONSE_HEADERS = HOP_BY_HOP | {"content-length"}
 
 API_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "HEAD"]
 
+# Defaults for optional settings, used when a key is absent or has the wrong
+# format (see _OPTIONAL_SPECS / _apply_optional_defaults below).
+DEFAULT_HOST = "0.0.0.0"
+DEFAULT_PORT = 8080
+DEFAULT_TIMEOUT = 600
+DEFAULT_KEYS_DIR = "keys"
+DEFAULT_PROXY_KEYS_DIR = "proxy_keys"
+
+
+class ConfigError(RuntimeError):
+    """Raised when a required (structural) setting is missing/malformed.
+
+    Structural settings -- the config files themselves, ``server``/host/port,
+    ``keys``, ``targets`` and the key directories -- have no safe fallback, so an
+    invalid value aborts startup with a clear ``[FATAL]`` message. Optional
+    settings (``timeout``, ``trust_proxy``) always have a default: a missing key
+    uses it and a malformed value is reported as a ``[WARNING]`` and replaced by
+    the default instead of aborting (see :func:`_apply_optional_defaults`).
+    """
+
 
 # --------------------------------------------------------------------------- #
 # config model
@@ -155,14 +175,185 @@ def get_api_key_from_file(file_path: Path) -> str:
         return handle.read().strip()
 
 
+def _fatal(message: str) -> None:
+    """Print one clear ``[FATAL]`` message and abort startup."""
+    print(f"[FATAL] {message}", flush=True)
+    raise ConfigError(message)
+
+
+def _is_nonempty_str(value) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_port(value):
+    """Return ``value`` as an int in 1..65535, or None when it is not one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        port = value
+    elif isinstance(value, str) and value.strip().isdigit():
+        port = int(value.strip())
+    else:
+        return None
+    return port if 1 <= port <= 65535 else None
+
+
 def load_config(path: Path) -> dict:
-    with path.open("r", encoding="utf-8") as handle:
-        return yaml.safe_load(handle) or {}
+    """Load a YAML config file, aborting with a clear [FATAL] on any problem.
+
+    A missing/unreadable file, a YAML syntax error, or a top-level value that is
+    not a mapping raises :class:`ConfigError` (after one clear message) instead of
+    crashing with a bare traceback.
+    """
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            data = yaml.safe_load(handle)
+    except FileNotFoundError:
+        _fatal(f"config file not found: {path}")
+    except yaml.YAMLError as exc:
+        _fatal(f"failed to parse config file '{path}': {exc}")
+    except OSError as exc:
+        _fatal(f"cannot read config file '{path}': {exc}")
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        _fatal(f"config file '{path}' must contain a YAML mapping (key: value)")
+    return data
 
 
-def _parse_networks(entries: list | None) -> list:
+# Optional settings: a wrong format is warned about and replaced by the default.
+# "bool" is strict, so a quoted string like "false" must not silently become True.
+# Formats: "bool", "int", "number", "str" (non-empty), "list", or a tuple of
+# allowed strings (matched case-insensitively).
+_OPTIONAL_SPECS = {
+    "timeout": ("number", DEFAULT_TIMEOUT),
+    "trust_proxy": ("bool", False),
+}
+
+
+def _kind_label(kind) -> str:
+    labels = {
+        "bool": "boolean (true/false)",
+        "int": "integer",
+        "number": "number",
+        "str": "non-empty string",
+        "list": "list",
+    }
+    return labels.get(kind) or ("one of " + ", ".join(repr(option) for option in kind))
+
+
+def _normalize_optional(value, kind):
+    """Return ``(ok, normalized)`` for one optional setting."""
+    if kind == "bool":
+        return (True, value) if isinstance(value, bool) else (False, None)
+    if kind == "int":
+        if isinstance(value, int) and not isinstance(value, bool):
+            return True, value
+        return False, None
+    if kind == "number":
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return True, value
+        return False, None
+    if kind == "str":
+        return (True, value) if _is_nonempty_str(value) else (False, None)
+    if kind == "list":
+        return (True, value) if isinstance(value, list) else (False, None)
+    if isinstance(value, str):
+        candidate = value.strip().lower()
+        if candidate in kind:
+            return True, candidate
+    return False, None
+
+
+def _apply_optional_defaults(cfg: dict, specs: dict, path: Path) -> None:
+    """Warn about malformed optional settings and replace them with defaults.
+
+    Mutates ``cfg`` in place. A key that is absent is left untouched (its default
+    is applied by the caller); only a key that is PRESENT with the wrong format is
+    warned about and overwritten.
+    """
+    if not isinstance(cfg, dict):
+        return
+    for key, (kind, default) in specs.items():
+        if key not in cfg:
+            continue
+        ok, normalized = _normalize_optional(cfg[key], kind)
+        if ok:
+            cfg[key] = normalized
+            continue
+        print(
+            f"[WARNING] Invalid value for '{key}' in '{path}': "
+            f"{cfg[key]!r} is not a valid {_kind_label(kind)}; using default {default!r}",
+            flush=True,
+        )
+        cfg[key] = default
+
+
+def _fail(problems: list, path: Path) -> None:
+    message = f"Invalid configuration in '{path}':\n  - " + "\n  - ".join(problems)
+    print(f"[FATAL] {message}", flush=True)
+    raise ConfigError(message)
+
+
+def _validate_structural(config: dict, path: Path) -> None:
+    """Abort startup on a malformed structural setting in config.yaml."""
+    problems: list = []
+    server = config.get("server")
+    if server is None:
+        server = {}
+    elif not isinstance(server, dict):
+        problems.append("'server' must be a mapping with 'host' and 'port'")
+        server = {}
+    if "host" in server and not _is_nonempty_str(server.get("host")):
+        problems.append("'server.host' must be a non-empty string")
+    if "port" in server and _valid_port(server.get("port")) is None:
+        problems.append("'server.port' must be an integer between 1 and 65535")
+    if "proxy_keys_dir" in config and not _is_nonempty_str(config.get("proxy_keys_dir")):
+        problems.append("'proxy_keys_dir' must be a non-empty string")
+    if "keys" in config and not isinstance(config.get("keys"), list):
+        problems.append("'keys' must be a list")
+    if problems:
+        _fail(problems, path)
+
+
+def _validate_structural_targets(config: dict, path: Path) -> None:
+    """Abort startup on a malformed structural setting in targets.yaml."""
+    problems: list = []
+    if "keys_dir" in config and not _is_nonempty_str(config.get("keys_dir")):
+        problems.append("'keys_dir' must be a non-empty string")
+    if "targets" in config and not isinstance(config.get("targets"), list):
+        problems.append("'targets' must be a list")
+    if problems:
+        _fail(problems, path)
+
+
+def _as_str_list(value, field: str):
+    """Coerce a config field to a list of strings, warning on a bare string.
+
+    Returns None when the value is absent/wrong-typed so the caller keeps its
+    "any" default; a single string is accepted as a one-item list (a common,
+    safe shorthand) with a warning.
+    """
+    if value is None:
+        return None
+    if isinstance(value, str):
+        log.warning("config: '%s' should be a list; treating %r as a single item", field, value)
+        return [value]
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    log.warning("config: '%s' must be a list; ignoring %r", field, value)
+    return None
+
+
+def _parse_networks(entries) -> list:
+    if isinstance(entries, str):
+        entries = [entries]
+    if not isinstance(entries, list):
+        if entries is not None:
+            log.warning("config: ip_whitelist must be a list; ignoring %r", entries)
+        return []
     networks = []
-    for entry in entries or []:
+    for entry in entries:
         text = str(entry).strip()
         if not text:
             continue
@@ -245,10 +436,12 @@ def build_policies(entries: list | None, keys_dir: Path) -> list[Policy]:
             log.warning("config: keys entry needs key_file (or key): %r", entry)
             continue
 
-        target_names = entry.get("targets")
-        if target_names is not None:
-            target_names = [str(name) for name in target_names]
-        models = {str(m) for m in (entry.get("model_whitelist") or []) if str(m).strip()}
+        target_names = _as_str_list(entry.get("targets"), "targets")
+        models = {
+            str(m)
+            for m in (_as_str_list(entry.get("model_whitelist"), "model_whitelist") or [])
+            if str(m).strip()
+        }
         policies.append(
             Policy(
                 key=key,
@@ -265,11 +458,16 @@ class ProxyState:
 
     def __init__(self, config: dict, targets: list[Target], config_path: Path, proxy_keys_dir: Path) -> None:
         self.config_path = config_path
-        server = config.get("server") or {}
-        self.host = str(server.get("host", "0.0.0.0"))
-        self.port = int(server.get("port", 8080))
+        server = config.get("server")
+        if not isinstance(server, dict):
+            server = {}
+        self.host = str(server.get("host") or DEFAULT_HOST)
+        port = _valid_port(server.get("port"))
+        self.port = port if port is not None else DEFAULT_PORT
 
-        self.timeout = float(config.get("timeout", 600) or 600)
+        # ``timeout``/``trust_proxy`` reach here already validated/normalized by
+        # _apply_optional_defaults, so these reads never see a wrong type.
+        self.timeout = float(config.get("timeout", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT)
         self.trust_proxy = bool(config.get("trust_proxy", False))
 
         self.targets = targets
@@ -387,12 +585,19 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, targets_path: Path = DEF
     config = load_config(config_path)
     targets_config = load_config(targets_path)
 
-    keys_dir = Path(str(targets_config.get("keys_dir") or "keys"))
+    # Structural settings have no safe fallback: an invalid value aborts startup
+    # with a clear [FATAL] message. Optional settings keep a default and are
+    # instead warned about and replaced (see the helpers above).
+    _validate_structural(config, config_path)
+    _validate_structural_targets(targets_config, targets_path)
+    _apply_optional_defaults(config, _OPTIONAL_SPECS, config_path)
+
+    keys_dir = Path(str(targets_config.get("keys_dir") or DEFAULT_KEYS_DIR))
     if not keys_dir.is_absolute():
         keys_dir = (targets_path.parent / keys_dir).resolve()
     targets = build_targets(targets_config.get("targets"), keys_dir)
 
-    proxy_keys_dir = Path(str(config.get("proxy_keys_dir") or "proxy_keys"))
+    proxy_keys_dir = Path(str(config.get("proxy_keys_dir") or DEFAULT_PROXY_KEYS_DIR))
     if not proxy_keys_dir.is_absolute():
         proxy_keys_dir = (config_path.parent / proxy_keys_dir).resolve()
 
@@ -410,7 +615,10 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, targets_path: Path = DEF
                 log.info("target enabled: %s", target.describe())
         else:
             log.warning("no forwarding target enabled - check targets.yaml and keys_dir")
-        log.info("%d proxy key(s) configured", len(state.keys))
+        if state.keys:
+            log.info("%d proxy key(s) configured", len(state.keys))
+        else:
+            log.warning("no proxy key configured - running as an OPEN proxy (no authentication)")
         try:
             yield
         finally:
@@ -517,7 +725,11 @@ def create_app(config_path: Path = DEFAULT_CONFIG_PATH, targets_path: Path = DEF
     return app
 
 
-app = create_app()
+# Module-level ASGI app for `uvicorn proxy:app`. When this file is executed
+# directly (`python proxy.py`) the entry point below builds the app once from the
+# parsed CLI paths instead, so the config is neither loaded nor validated twice.
+if __name__ != "__main__":
+    app = create_app()
 
 
 def parse_args() -> argparse.Namespace:

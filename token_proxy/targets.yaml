@@ -19,6 +19,11 @@
 #               is also accepted).
 # ============================================================================
 
+# Validation: `keys_dir` and `targets` are STRUCTURAL - an invalid value aborts
+# startup with a clear [FATAL] message. A malformed individual target entry (or
+# an unreadable/empty key file) is warned about and skipped instead.
+# See token_proxy/proxy.py.
+
 # Folder holding the real-token text files referenced above. Relative paths
 # resolve against this file. These *.txt files are gitignored, the same way the
 # main project ignores agent/utils/llm_access/*.txt.

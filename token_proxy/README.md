@@ -109,6 +109,22 @@ keys:
 proxy_keys/proxy_key_1.txt  ->  sk-proxy-xxx
 ```
 
+## 配置校验
+
+启动时的配置处理与主项目保持一致：
+
+- **结构性配置（无安全默认值）→ 中止启动**：两个 YAML 文件缺失/无法读取/语法错误、顶层不是
+  mapping、`server` 不是 mapping、`server.host`/`server.port` 非法（端口须为 1–65535 的整数）、
+  `keys` / `targets` 不是 list、`keys_dir` / `proxy_keys_dir` 不是非空字符串，都会打印一条明确的
+  `[FATAL]` 并抛出 `ConfigError`。
+- **可选项（有默认值）→ 警告并用默认值**：`timeout`（默认 `600`）、`trust_proxy`（默认 `false`）。
+  缺失时用默认值；类型/格式错误时打印 `[WARNING]` 并回退到默认值，**不会**中止启动。其中
+  `trust_proxy` 采用**严格布尔**判定：写成带引号的 `"false"` 会被判为格式错误并回退为 `false`
+  （修复了此前 `bool("false") == True` 的静默错误）。
+- **列表条目 → 警告并跳过**：非法 `targets` 条目、无法读取/为空的 key 文件、非法 `ip_whitelist`
+  条目均记 warning/error 后跳过。启动后若没有任何可用 target、或没有任何代理 key，会分别打印
+  warning（无 key = 开放代理、不鉴权）。
+
 ## 调用方式
 
 鉴权用 `Authorization: Bearer <代理key>`，也支持 `api-key` / `x-api-key` 头。
