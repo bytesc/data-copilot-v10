@@ -149,6 +149,24 @@ max_steps: 99
 # guard — only enable this on a fully trusted, single-tenant deployment.
 enable_code_sandbox: true
 
+# image_downsample - downscale images (max-dimension resize) before they are
+# attached to multimodal LLM requests, to cut vision-token cost. Only affects
+# models with supports_images=true, and only the bytes sent to the model — the
+# files under tmp_imgs are never modified. Modes:
+#   "all"            - downscale in every phase (think/action/act/observe/document)
+#   "except_observe" - downscale everywhere EXCEPT the observe phase (default):
+#                      observe reviews execution results, so its images keep full
+#                      detail; every other phase sends the smaller image.
+#   "none"           - never downscale (attach original-resolution images)
+# An unknown/missing value falls back to "except_observe".
+image_downsample: "except_observe"
+
+# image_max_dimension - maximum width/height (px) of a downscaled image: the
+# longer edge is fit to this value with the aspect ratio preserved (LANCZOS).
+# Images already at or below this size are sent unchanged. Ignored when
+# image_downsample is "none". Set to 0 to disable downscaling as well.
+image_max_dimension: 1568
+
 # enable_llm_log - record every LLM call into the llm_log table in the system
 # database (time, session_id, input JSON with image base64 stripped, output,
 # token usage, first-token latency, total duration). Set false to disable.

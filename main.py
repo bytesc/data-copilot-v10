@@ -45,6 +45,7 @@ from agent.utils.llm_access.LLM import (
     get_current_style,
     apply_request_selection,
     set_current_session_id,
+    set_current_phase,
 )
 from data_access.session_log import record_session_operation, create_session_log_table
 from data_access.observe_log import (
@@ -175,6 +176,19 @@ def _apply_meta_json(raw):
         pass
 
 
+def _phase_from_path(path):
+    """Return the LLM phase for an API path: '/api/<phase>/...' -> '<phase>'.
+
+    Used to expose the current phase to the image downsampling policy
+    (``image_downsample``), which distinguishes the observe phase from the rest.
+    Unknown/non-API paths yield an empty string, treated as "not observe".
+    """
+    parts = [p for p in (path or "").split("/") if p]
+    if len(parts) >= 2 and parts[0] == "api":
+        return parts[1]
+    return ""
+
+
 def _json_scalar(value):
     """Coerce a DataFrame cell into a type json.dumps(allow_nan=False) accepts.
 
@@ -229,10 +243,14 @@ async def unified_request_envelope(request: Request, call_next):
     携带信封的请求（``{"meta": {...}, "data": ...}``）会被解包：meta 用于本次
     LLM 调用（模型/Depth/Style/图片），data 作为新主体转发给原接口。
 
-    未携带信封的 JSON 主体原样透传。非 LLM 接口（如 sys-knowledge CRUD、
+    未携带信封的 JSON 主体原样透传。    非 LLM 接口（如 sys-knowledge CRUD、
     doc-workspace、/api/models/* 等）直接发送普通 JSON，不应被强制要求信封；
     同时外部调用方既可以用普通 JSON，也可以用信封，两种方式都可用。
     """
+    # Expose the request's LLM phase (from its path) to the image downsampling
+    # policy; must be set before call_next so it propagates to the endpoint's
+    # (streaming) LLM calls, like the model/Depth/Style selection above.
+    set_current_phase(_phase_from_path(request.url.path))
     content_type = request.headers.get("content-type", "").lower()
     if request.method in ("POST", "PUT", "PATCH") and content_type.startswith("application/json"):
         body = await request.body()

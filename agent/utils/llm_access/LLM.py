@@ -93,6 +93,9 @@ _current_style_var = contextvars.ContextVar("llm_current_style", default="")
 _current_use_images_var = contextvars.ContextVar("llm_current_use_images", default=None)
 # 当前请求的会话 ID（可能为空）；由 HTTP 中间件从请求体写入，供 LLM 调用日志读取。
 _current_session_id_var = contextvars.ContextVar("llm_current_session_id", default="")
+# 当前 LLM 调用所属阶段（think/action/act/observe/generate-document/...），由 HTTP
+# 中间件按请求路径写入；供多模态图片降采样策略判断是否处于 observe 阶段。
+_current_phase_var = contextvars.ContextVar("llm_current_phase", default="")
 _clients = {}
 
 
@@ -213,6 +216,16 @@ def set_current_session_id(session_id):
 def get_current_session_id():
     """当前请求的会话 ID；无会话时返回 None。"""
     return _current_session_id_var.get() or None
+
+
+def set_current_phase(phase):
+    """记录本次请求所属的 LLM 阶段（如 think/action/act/observe）；可为空。"""
+    _current_phase_var.set(phase or "")
+
+
+def get_current_phase():
+    """当前请求所属的 LLM 阶段；未知时为空字符串。"""
+    return _current_phase_var.get()
 
 
 def get_extra_body(model_id=None):
