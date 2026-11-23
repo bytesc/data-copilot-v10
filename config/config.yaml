@@ -118,7 +118,13 @@ llm_models:
 # https://dashscope.aliyuncs.com/compatible-mode/v1
 # https://api.openai.com/v1
 
-# Feature toggles - set false to disable the corresponding capability
+# Feature toggles - set false to disable the corresponding capability.
+# Every toggle/tunable in this file has a built-in default: a missing key uses
+# its default, and a value with the wrong format (e.g. a quoted string where a
+# boolean is expected) is reported as a startup [WARNING] and replaced by the
+# default instead of aborting startup. Only the structural keys (database URLs,
+# server_host/server_port, static_path, llm_models) abort startup when invalid
+# (see config/get_config.py).
 enable_mcp: false
 enable_base_knowledge: true
 enable_web_search: true
