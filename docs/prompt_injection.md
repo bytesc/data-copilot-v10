@@ -173,7 +173,7 @@ THINK_KNOWLEDGE = _DynamicStr(lambda: ("\nthink knowledge for reference:\n" + _T
 
 **文件：** `agent/think.py`
 
-**注入的变量：** `THINK_KNOWLEDGE`, `BRIEF_INFO`, `Context`（裁剪后历史）, `Blackboard`, `ACTIONS_BODY`，以及可选 `TARGET`
+**注入的变量：** `THINK_KNOWLEDGE`, `BRIEF_INFO`, `Context`（裁剪后历史）, `Blackboard`, `ACTIONS_BRIEF`，以及可选 `TARGET`
 
 **注入方式：** f-string 直接嵌入
 
@@ -188,7 +188,7 @@ THINK_KNOWLEDGE = _DynamicStr(lambda: ("\nthink knowledge for reference:\n" + _T
 ├── MCP Brief → MD + brief_info.mcp_brief
 ├── Function Brief → 代码硬编码
 └── Custom Function Brief → MD + brief_info.custom_func_brief
-{ACTIONS_BODY}            → 可用动作描述列表（ACTIONS 的正文部分）
+{ACTIONS_BRIEF}           → 可用动作参考列表（仅动作名 + 说明文字，已剥离 JSON 输出模板）
 ```
 
 **功能：** Think 阶段生成 todo list 分析计划。各 Brief 提供基础概览，详细业务知识通过 `explore_base_knowledge` action 按需获取。
@@ -333,7 +333,7 @@ cot_prompt = pre_prompt + function_prompt + function_info +
 
 **文件：** `agent/observe.py`
 
-**注入的变量：** `Context`（裁剪后历史）, `Blackboard`, `ACTIONS_BODY`，以及可选 `TARGET`
+**注入的变量：** `Context`（裁剪后历史）, `Blackboard`, `ACTIONS_BRIEF`，以及可选 `TARGET`
 
 **注入方式：** f-string 直接嵌入
 
@@ -341,7 +341,7 @@ cot_prompt = pre_prompt + function_prompt + function_info +
 {TARGET}（可选）           → target_knowledge.md，仅 enable_target_knowledge=true 且内容非空时注入
 {Context}                 → history_to_text(prepare_trimmed_context(...))（含执行结果与错误）
 {Blackboard}              → blackboard_section(conversation_history)
-{ACTIONS_BODY}            → 可用动作描述列表（ACTIONS 的正文部分）
+{ACTIONS_BRIEF}           → 可用动作参考列表（仅动作名 + 说明文字，已剥离 JSON 输出模板）
 ```
 
 **功能：** 审查执行结果并更新 todo list。
@@ -352,7 +352,7 @@ cot_prompt = pre_prompt + function_prompt + function_info +
 
 | 功能 | 文件 | 注入变量 | Blackboard | 来源 |
 |------|------|----------|-----------|------|
-| **Think** | `think.py` | `THINK_KNOWLEDGE`, `BRIEF_INFO`（含 DB_BRIEF / BASE_KNOWLEDGE_BRIEF / MCP_BRIEF / FUNCTION_BRIEF / CUSTOM_FUNC_BRIEF）, `Context`, `ACTIONS_BODY`, `TARGET`（可选） | ✅ | MD + DB + 代码硬编码 + blackboard + 裁剪历史 |
+| **Think** | `think.py` | `THINK_KNOWLEDGE`, `BRIEF_INFO`（含 DB_BRIEF / BASE_KNOWLEDGE_BRIEF / MCP_BRIEF / FUNCTION_BRIEF / CUSTOM_FUNC_BRIEF）, `Context`, `ACTIONS_BRIEF`, `TARGET`（可选） | ✅ | MD + DB + 代码硬编码 + blackboard + 裁剪历史 |
 | **Action** | `action.py` | `context`, `BRIEF_INFO`（含 DB_BRIEF / BASE_KNOWLEDGE_BRIEF / MCP_BRIEF / FUNCTION_BRIEF / CUSTOM_FUNC_BRIEF）, `ACTIONS` | ✅ | MD + DB + 代码硬编码 + blackboard |
 | **Act - explore_schema** | `act.py` | `DB_BRIEF`, `DB_QUERY_GUIDE` | ✅ | MD + DB + blackboard |
 | **Act - explore_functions** | `act.py` | `CUSTOM_FUNC_BRIEF`, 函数目录 | ✅ | MD + DB + blackboard |
@@ -360,7 +360,7 @@ cot_prompt = pre_prompt + function_prompt + function_info +
 | **Act - explore_mcp** | `act.py` | `MCP_BRIEF`, MCP 工具目录 | ✅ | MD + DB + blackboard |
 | **Act - generate_and_execute** | `agent.py` | `BASE_MD`, `code_guide`, `graph_code_guide`, `TARGET`（可选） | ✅ | MD + DB + blackboard |
 | **Act - generate_document** | `document_generator.py` | `BASE_MD`, `DOC`, `TARGET`（可选） | ✅ | MD + DB + blackboard |
-| **Observe** | `observe.py` | `Context`, `ACTIONS_BODY`, `TARGET`（可选） | ✅ | blackboard + 裁剪历史 |
+| **Observe** | `observe.py` | `Context`, `ACTIONS_BRIEF`, `TARGET`（可选） | ✅ | blackboard + 裁剪历史 |
 
 ---
 
@@ -412,7 +412,7 @@ cot_prompt = pre_prompt + function_prompt + function_info +
      KNOWLEDGE}{DB_QUERY_ KNOWLEDGE    = BASE_MD +  {DOC}         FUNC_        {Context}
     {BRIEF_   GUIDE}     _BRIEF}      code_guide                 BRIEF}       {Blackboard}
      INFO}                             + graph_                                {ACTIONS_
-                                       code_guide                               BODY}
+                                       code_guide                               BRIEF}
 ```
 
 > 上图为 MD/DB 知识源。blackboard 是独立的第三类来源：从完整 `conversation_history` 读取，经 `blackboard_section` 注入所有阶段，不经过 `trimmed_context`。

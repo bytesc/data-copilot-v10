@@ -560,6 +560,7 @@ def _act_explore_base_knowledge(build_question, session_id: str, search_keyword:
         return {"selected_knowledge_ids": [], "knowledge_content": "", "summary": ""}
 
     knowledge_text = base_knowledge_to_str(all_knowledge, with_ids=True)
+    valid_ids = {v['id'] for v in all_knowledge.values()}
 
     def build_prompt(level):
         return f"""{UNTRUSTED_DATA_NOTICE}
@@ -601,7 +602,7 @@ Example (ids must be copied from the `[id=N]` markers, never invented):
             if reasoning:
                 yield f"data: {json.dumps({'phase': 'act', 'sub_phase': 'explore_base_knowledge', 'type': 'reasoning_chunk', 'content': reasoning}, ensure_ascii=False)}\n\n"
 
-        parsed = _parse_base_knowledge_json(raw)
+        parsed = _parse_base_knowledge_json(raw, valid_ids)
         if parsed is not None:
             selected_ids = parsed.get("selected_ids", [])
             summary = parsed.get("summary", "")
@@ -623,23 +624,33 @@ Example (ids must be copied from the `[id=N]` markers, never invented):
     return {"parse_failed": True, "selected_knowledge_ids": None, "knowledge_content": knowledge_text, "summary": ""}
 
 
-def _parse_base_knowledge_json(raw: str) -> dict | None:
+def _parse_base_knowledge_json(raw: str, valid_ids: Optional[set] = None) -> dict | None:
     from utils.context_trim import parse_json
     result = parse_json(raw)
-    if isinstance(result, dict) and "selected_ids" in result:
-        raw_ids = result.get("selected_ids", [])
-        selected_ids = []
-        if isinstance(raw_ids, list):
-            for item in raw_ids:
-                try:
-                    selected_ids.append(int(item))
-                except (TypeError, ValueError):
-                    continue
-        return {
-            "selected_ids": selected_ids,
-            "summary": result.get("summary", ""),
-        }
-    return None
+    if not isinstance(result, dict) or "selected_ids" not in result:
+        return None
+    raw_ids = result.get("selected_ids")
+    if not isinstance(raw_ids, list):
+        return None
+    selected_ids = []
+    for item in raw_ids:
+        try:
+            selected_ids.append(int(item))
+        except (TypeError, ValueError):
+            continue
+    if valid_ids is not None:
+        matched = [i for i in selected_ids if i in valid_ids]
+        # The model named ids but none of them exist in the knowledge base: an
+        # empty selection here would overwrite the KNOWLEDGE region with a
+        # placeholder and poison later code generation, so report a parse
+        # failure instead (mirrors _parse_function_explore_json).
+        if raw_ids and not matched:
+            return None
+        selected_ids = matched
+    return {
+        "selected_ids": selected_ids,
+        "summary": result.get("summary", ""),
+    }
 
 
 def _act_generate_and_execute(build_question, session_id: str, tables, selected_fields, request_json: str = "", research_guide: str = "", blackboard=None, images=None):
