@@ -20,6 +20,7 @@ from agent.tools.mcp_client import load_mcp_servers, get_mcp_server, MCPClient, 
 from data_access.session_log import record_session_operation
 from data_access.web_access_log import record_web_access
 from utils.front_utils import history_to_text
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import prepare_trimmed_context, save_session_step, stream_with_context_retry, cap_text
 from utils.blackboard import (
     get_blackboard,
@@ -367,7 +368,9 @@ def _act_explore_schema(build_question, session_id: str, tables, search_keyword:
     keyword_hint = f"\nFocus hint: {search_keyword.strip()}" if search_keyword and search_keyword.strip() else ""
 
     def build_prompt(level):
-        return f"""Analyze the following database schema and the user's question to select the relevant tables and columns.
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+Analyze the following database schema and the user's question to select the relevant tables and columns.
 
 {DB_BRIEF}
 
@@ -454,7 +457,9 @@ def _act_explore_functions(build_question, session_id: str, search_keyword: Opti
     func_names = ", ".join(FUNCTION_DICT.keys())
 
     def build_prompt(level):
-        return f"""Analyze the following function catalog and the user's question to select the needed functions.
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+Analyze the following function catalog and the user's question to select the needed functions.
 
 {CUSTOM_FUNC_BRIEF}
 
@@ -557,7 +562,9 @@ def _act_explore_base_knowledge(build_question, session_id: str, search_keyword:
     knowledge_text = base_knowledge_to_str(all_knowledge, with_ids=True)
 
     def build_prompt(level):
-        return f"""Analyze the following knowledge base and the user's question to select the relevant knowledge entries.
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+Analyze the following knowledge base and the user's question to select the relevant knowledge entries.
 
 {BASE_KNOWLEDGE_BRIEF}
 
@@ -938,7 +945,9 @@ def _act_explore_mcp(build_question, session_id: str, params: dict, request_json
     mcp_brief = str(MCP_BRIEF)
 
     def build_prompt(level):
-        return f"""Analyze the following MCP tool catalog and the user's question to select the relevant tools.
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+Analyze the following MCP tool catalog and the user's question to select the relevant tools.
 
 {mcp_brief}
 

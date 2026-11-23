@@ -4,6 +4,7 @@ import re
 
 from .utils.read_db import get_table_creation_statements, get_rows_from_all_tables, \
     get_table_and_column_comments, get_all_comments
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import call_with_context_retry, stream_with_context_retry, cap_text
 
 def get_db_info_prompt(engine, simple=False, example=False, tables=None, selected_fields=None):
@@ -70,7 +71,7 @@ def _build_filter_prompt(question, engine, tables=None, level=0):
     schema = cap_text(_build_compact_schema(engine, tables), level)
     question = cap_text(question, level)
     empty_json = "{}"
-    return f"""You are a database analysis assistant. Analyze the following input to determine which database tables and columns are needed:
+    return UNTRUSTED_DATA_NOTICE + "\n\n" + f"""You are a database analysis assistant. Analyze the following input to determine which database tables and columns are needed:
 
 "{question}"
 

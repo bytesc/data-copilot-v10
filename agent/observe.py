@@ -11,6 +11,7 @@ from agent.tools.base_knowledge.get_base_knowledge import TARGET
 from agent.tools.tools_def import llm
 from data_access.session_log import record_session_operation
 from utils.front_utils import history_to_text
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.blackboard import blackboard_section, blackboard_input_images_from_history, last_act_action
 from utils.context_trim import prepare_trimmed_context, save_session_step, parse_json_raw, parse_json, stream_with_context_retry
 from utils.get_config import config_data
@@ -48,7 +49,9 @@ def _build_observe_prompt(context: str, blackboard_text: str) -> str:
     rules.append("Your job is an objective Observer, do not be creative to new solutions.")
     rules_str = "\n".join(f"{i + 1}. {rule}" for i, rule in enumerate(rules))
 
-    return f"""You are an objective Observer. Your job is to review the execution results of the last step and update the remaining todo list accordingly (remove completed tasks, keep pending ones). You do not rewrite task steps.
+    return f"""{UNTRUSTED_DATA_NOTICE}
+
+You are an objective Observer. Your job is to review the execution results of the last step and update the remaining todo list accordingly (remove completed tasks, keep pending ones). You do not rewrite task steps.
 
 {target_section}
 

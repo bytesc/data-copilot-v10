@@ -3,6 +3,7 @@ from sqlalchemy import inspect
 from .tools.copilot.sql_code import get_db_info_prompt
 from .tools.tools_def import engine, llm
 from utils.column_ddl import build_column_comment_sql, build_table_comment_sql
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import call_with_context_retry, cap_text
 from utils.json_parse import parse_json
 
@@ -34,7 +35,7 @@ Required JSON shape:
 """
 
     def build_prompt(level):
-        return pre_prompt + cap_text(txt, level) + "\n" + \
+        return UNTRUSTED_DATA_NOTICE + "\n\n" + pre_prompt + cap_text(txt, level) + "\n" + \
             "Here is the table structure: \n" + cap_text(data_str, level) + """
 Only generate comments for the specified table name:
 """ + table + "\n" + end_prompt

@@ -134,8 +134,11 @@ def _build_namespace():
 
     try:
         from agent.tools import tools_def
+        # `exe_mcp` is intentionally absent: it comes from FUNCTION_DICT above
+        # (which omits it when `enable_mcp` is false), so this fallback must not
+        # re-introduce it when MCP is disabled.
         for name in ("exe_sql", "load_data", "explain_data",
-                     "get_save_image_path", "exe_mcp", "search_web",
+                     "get_save_image_path", "search_web",
                      "fetch_webpage"):
             func = getattr(tools_def, name, None)
             if func is not None:

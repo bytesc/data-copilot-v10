@@ -26,6 +26,7 @@ from .utils.get_config import config_data
 from .utils.pd_to_csv import pd_to_csv
 from .utils.pd_to_walker import pd_to_walker
 from utils.blackboard import blackboard_to_text, blackboard_input_images, FUNCTIONS
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import cap_text, stream_with_context_retry
 
 STATIC_URL = config_data['static_path']
@@ -261,7 +262,7 @@ Any module outside this list (e.g. os, sys, subprocess, requests, urllib, socket
     ⚠️ CRITICAL OUTPUT FORMAT — VIOLATION WILL CAUSE EXECUTION FAILURE:
     - Your ENTIRE response MUST be wrapped in a SINGLE ```python ... ``` markdown code block. Nothing outside the code block is allowed.
     - Your code MUST contain `def func():` (i.e. define a function named `func`). Do NOT write any code, text, or explanation outside the function.
-    - DO NOT write ANY import statement in your code (e.g. do NOT write `import pandas as pd`, `from agent.tools.tools_def import ...`, `from agent.tools.custom_tools_def import ...`, etc.). All necessary imports — including the provided functions (exe_sql, load_data, explain_data, get_save_image_path, exe_mcp, predict_hdb_price, etc.) and third-party modules (pandas, numpy, matplotlib, PIL, etc.) — are ALREADY available and will be injected automatically after your code is generated. Just call them directly.
+    - DO NOT write ANY import statement in your code (e.g. do NOT write `import pandas as pd`, `from agent.tools.tools_def import ...`, `from agent.tools.custom_tools_def import ...`, etc.). All necessary imports — including the provided functions (exe_sql, load_data, explain_data, get_save_image_path, predict_hdb_price, etc.) and third-party modules (pandas, numpy, matplotlib, PIL, etc.) — are ALREADY available and will be injected automatically after your code is generated. Just call them directly.
     - Even if the question can be answered with plain text only (no function calls, no data queries), you MUST still generate code in the ```python``` block format. Use `yield "your answer text"` to output the answer.
     - NEVER output plain text outside the code block. NEVER output markdown, explanations, or conversational text before or after the code block.
     - NEVER write any python code outside the code block. NEVER output the code twice — only the single code block content.
@@ -339,7 +340,7 @@ Any module outside this list (e.g. os, sys, subprocess, requests, urllib, socket
         knowledge = cap_text(knowledge, level)
         context_text = cap_text(context_text, level)
 
-    cot_prompt = pre_prompt + function_prompt + str(function_info) + \
+    cot_prompt = UNTRUSTED_DATA_NOTICE + "\n\n" + pre_prompt + function_prompt + str(function_info) + \
                  module_prompt + example_code + remind_prompt + \
                  database + knowledge + blackboard_text + target_section + research_section + " \nContext:\n" + context_text + \
                  final_language_check

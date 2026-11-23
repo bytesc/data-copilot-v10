@@ -1,4 +1,5 @@
 from utils.context_trim import call_with_context_retry, stream_with_context_retry, cap_text
+from utils.get_config import config_data
 from .tools_def import explain_data, exe_sql, load_data, \
     get_save_image_path, search_web, fetch_webpage, exe_mcp
 from .custom_tools_def import get_onemap_minimap, get_onemap_static_map, predict_hdb_price, get_osm_minimap, get_osm_static_map, get_streetdirectory_minimap, get_streetdirectory_static_map, search_streetdirectory, search_osm
@@ -8,7 +9,6 @@ FUNCTION_DICT = {
     "exe_sql": exe_sql,
     "load_data": load_data,
     "get_save_image_path": get_save_image_path,
-    "exe_mcp": exe_mcp,
     # "get_onemap_minimap": get_onemap_minimap,
     "get_onemap_static_map": get_onemap_static_map,
     "get_osm_minimap": get_osm_minimap,
@@ -21,6 +21,15 @@ FUNCTION_DICT = {
     # "search_web": search_web,
     # "fetch_webpage": fetch_webpage,
 }
+
+# `exe_mcp` is only exposed to generated code while MCP is enabled. The Action
+# phase already blocks `explore_mcp`/`exe_mcp` when `enable_mcp` is false, so
+# omitting it from this catalogue keeps the code-gen function list, the
+# explore_functions catalogue and the sandbox whitelist (which reads
+# FUNCTION_DICT) in sync, instead of promising a capability the deployment
+# disabled.
+if config_data.get("enable_mcp", True):
+    FUNCTION_DICT["exe_mcp"] = exe_mcp
 
 FUNCTION_IMPORT = {
     explain_data: "from agent.tools.tools_def import explain_data",

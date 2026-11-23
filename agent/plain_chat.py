@@ -6,6 +6,7 @@ from .tools.copilot.sql_code import get_db_info_prompt
 
 from .tools.get_function_info import FUNCTION_DESCRIPTION
 
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import call_with_context_retry, stream_with_context_retry, cap_text
 
 
@@ -21,7 +22,7 @@ You can use the following functions:
     pre_prompt = """
 You are a helpful assistant. Answer the user's question based on the database and available functions provided.
 """
-    prompt = pre_prompt + function_prompt + cap_text(function_info, level) + database + "question:" + cap_text(question, level)
+    prompt = UNTRUSTED_DATA_NOTICE + "\n\n" + pre_prompt + function_prompt + cap_text(function_info, level) + database + "question:" + cap_text(question, level)
     return prompt
 
 

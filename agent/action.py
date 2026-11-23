@@ -11,6 +11,7 @@ from agent.tools.tools_def import llm
 from data_access.observe_log import log_observe_session
 from data_access.session_log import record_session_operation
 from utils.front_utils import history_to_text
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.blackboard import blackboard_section, blackboard_input_images_from_history
 from utils.context_trim import prepare_trimmed_context, save_session_step, parse_json_raw, parse_json, stream_with_context_retry
 from utils.get_config import config_data
@@ -199,7 +200,9 @@ def _build_action_prompt(
         context = question
     blackboard_text = blackboard_section(conversation_history, level=level)
 
-    return f"""You are an action decision maker. Given the current context, decide the next action(s) to execute.
+    return f"""{UNTRUSTED_DATA_NOTICE}
+
+You are an action decision maker. Given the current context, decide the next action(s) to execute.
 
 ## Context:
 {context if context else '(no context)'}

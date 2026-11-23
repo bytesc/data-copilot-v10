@@ -13,6 +13,7 @@ from agent.tools.tools_def import llm
 from data_access.session_log import record_session_operation
 from data_access.observe_log import log_observe_session
 from utils.front_utils import history_to_text
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.context_trim import prepare_trimmed_context, save_session_step, parse_json_raw, parse_json, stream_with_context_retry
 from utils.blackboard import blackboard_section, blackboard_input_images_from_history
 from utils.get_config import config_data
@@ -50,7 +51,9 @@ def _build_think_prompt(context: str, blackboard_text: str) -> str:
     rules.append("The `explore_*` actions write their results into the blackboard, overwriting the previous region. When the user's requirements change or the needed data/functions/knowledge are outside the current blackboard scope, include the corresponding explore action again instead of reusing stale blackboard data.")
     rules_str = "\n".join(f"{i + 1}. {rule}" for i, rule in enumerate(rules))
 
-    return f"""You are an autonomous data analysis Thinker. Your job is to take a user's question, think about it and analyze the available database and tools, and produce a structured plan.
+    return f"""{UNTRUSTED_DATA_NOTICE}
+
+You are an autonomous data analysis Thinker. Your job is to take a user's question, think about it and analyze the available database and tools, and produce a structured plan.
 
 {target_section}
 

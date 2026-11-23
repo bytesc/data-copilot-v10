@@ -30,6 +30,7 @@ from data_access.session_log import record_session_operation
 _ENABLE_TARGET = config_data.get('enable_target_knowledge', False)
 from data_access.report_log import record_report_generation
 from utils.front_utils import history_to_text
+from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.blackboard import blackboard_section, blackboard_input_images_from_history
 from utils.context_trim import prepare_trimmed_context, stream_with_context_retry, cap_text
 from utils.perf_log import perf_api
@@ -564,7 +565,9 @@ def _event_stream_generate_document(conversation_history: List[dict], session_id
 
     def build_outline_prompt(level):
         ctx, bb = _doc_context(conversation_history, session_id, level)
-        return f"""{OUTLINE_SYSTEM}
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+{OUTLINE_SYSTEM}
 
 {cap_text(BASE_MD, level)}
 
@@ -610,7 +613,9 @@ Conversation History:
 
         def build_part_prompt(level, heading=heading, description=description, used_hint=used_hint):
             ctx, bb = _doc_context(conversation_history, session_id, level)
-            return f"""{PART_SYSTEM}
+            return f"""{UNTRUSTED_DATA_NOTICE}
+
+{PART_SYSTEM}
 
 Document Title: {title}
 Section Heading: {heading}
@@ -733,7 +738,9 @@ def _event_stream_generate_document_unified(conversation_history: List[dict], se
 
     def build_unified_prompt(level):
         ctx, bb = _doc_context(conversation_history, session_id, level)
-        return f"""{UNIFIED_SYSTEM}
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+{UNIFIED_SYSTEM}
 
 {cap_text(BASE_MD, level)}
 
@@ -848,7 +855,9 @@ def _event_stream_generate_yaml_outline(conversation_history: List[dict], sessio
 
     def build_yaml_outline_prompt(level):
         ctx, bb = _doc_context(conversation_history, session_id, level)
-        return f"""{YAML_OUTLINE_SYSTEM}
+        return f"""{UNTRUSTED_DATA_NOTICE}
+
+{YAML_OUTLINE_SYSTEM}
 
 {cap_text(BASE_MD, level)}
 
@@ -1004,7 +1013,9 @@ def _event_stream_generate_from_yaml(conversation_history: List[dict], yaml_outl
 
         def build_section_prompt(level, heading=heading, description=description, used_hint=used_hint, previous_sections_text=previous_sections_text):
             ctx, bb = _doc_context(conversation_history, session_id, level)
-            return f"""{YAML_PART_SYSTEM.format(
+            return f"""{UNTRUSTED_DATA_NOTICE}
+
+{YAML_PART_SYSTEM.format(
             title=title,
             heading=heading,
             description=description,
