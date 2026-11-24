@@ -143,7 +143,7 @@ _OPTIONAL_SPECS = {
     "max_steps": ("int", 0),
     "llm_tph_limit": ("int", 0),
     # Enumerations
-    "image_downsample": (("all", "except_observe", "none"), "except_observe"),
+    "image_downsample": (("all", "except_observe", "generated_only", "none"), "except_observe"),
 }
 
 

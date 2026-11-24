@@ -231,27 +231,38 @@ def blackboard_selected_images(board: Dict[str, Dict[str, Any]]) -> List[Dict[st
     return images if isinstance(images, list) else []
 
 
-def blackboard_input_images(board: Dict[str, Dict[str, Any]]) -> List[str]:
-    """Return images for multimodal LLM input.
+def blackboard_input_images(board: Dict[str, Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Return images for multimodal LLM input, each annotated with its source.
 
     The last code execution's generated images come first, followed by the
-    images explicitly selected through the ``select_images`` action.
+    images explicitly selected through the ``select_images`` action or uploaded
+    by the user. Each item is ``{"path": <str>, "generated": <bool>}``; the
+    ``generated`` flag lets the image downsampling policy shrink only generated
+    images when ``image_downsample`` is ``"generated_only"``.
+
+    When the same path appears in both regions, the selected/uploaded image wins:
+    it is emitted once with ``generated=False`` so it stays at full resolution.
     """
+    selected_paths = {
+        item.get("path")
+        for item in blackboard_selected_images(board)
+        if isinstance(item, dict) and item.get("path")
+    }
     result = []
     seen = set()
     for image in blackboard_images(board):
         if image and image not in seen:
             seen.add(image)
-            result.append(image)
+            result.append({"path": image, "generated": image not in selected_paths})
     for item in blackboard_selected_images(board):
         path = item.get("path") if isinstance(item, dict) else None
         if path and path not in seen:
             seen.add(path)
-            result.append(path)
+            result.append({"path": path, "generated": False})
     return result
 
 
-def blackboard_input_images_from_history(history: Optional[List[dict]]) -> List[str]:
+def blackboard_input_images_from_history(history: Optional[List[dict]]) -> List[Dict[str, Any]]:
     """Read generated + selected images directly from a conversation history."""
     return blackboard_input_images(get_blackboard(history))
 

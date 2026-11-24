@@ -93,7 +93,7 @@ enable_web_access_log: true    # 记录 web_search / fetch_webpage 调用到系�
 enable_edit: true             # 数据/知识编辑（设为 false 时前端隐藏 Data、Knowledge 页面，后端对应接口返回 403）
 max_steps: 999                # 前端 Agent 循环步数上限（0 表示不限制；由前端按本值控制，后端仅返回该配置）
 enable_code_sandbox: true     # LLM 生成代码是否走沙箱子进程（true，推荐）；false=主进程直接 exec（旧行为，无隔离）
-image_downsample: "except_observe"  # 多模态图片降采样策略：all=所有阶段降；except_observe=除 observe 阶段外都降（默认）；none=全部不降
+image_downsample: "except_observe"  # 多模态图片降采样策略：all=所有阶段降；except_observe=除 observe 阶段外都降（默认）；generated_only=只降上一次代码执行生成的图片，select/上传的图片不降；none=全部不降
 image_max_dimension: 1568      # 降采样后图片长边上限（px，保持宽高比）；<=0 时等效不降
 enable_perf_log: true          # 写接口性能指标到 perf_log.csv
 enable_llm_log: true           # 记录每次 LLM 调用到系统库 llm_log 表（时间、session_id、去除图片base64的输入JSON、输出、token 统计、首字符延迟、总耗时）
@@ -108,9 +108,10 @@ enable_sandbox_log: true       # 写沙箱审计日志到 sandbox_audit.log（�
 
 提交给支持多模态的模型前，对**本地加载**的图片（`tmp_imgs` 文件名 / 本机 `/tmp_imgs/` URL）按长边做等比降采样，以削减视觉 token 成本；**只改变发给模型的字节，不改磁盘文件**。外部 `http(s)` 与 `data:` 图片原样透传（不下载、不重解码）。
 
-- `image_downsample`：三档策略
+- `image_downsample`：四档策略
   - `"all"`：think/action/act/observe/文档生成所有阶段都降采样；
   - `"except_observe"`（默认）：除 `observe` 阶段外都降采样——observe 复盘执行结果，保留全分辨率；其余阶段用缩小图；
+  - `"generated_only"`：按图片来源逐张判断——只降采样黑板 `recent_generated_images` 区域（上一次代码执行生成）的图片，`selected_images` 区域（`select_images` 选中或用户上传）的图片保持原分辨率；同一图片同时存在于两个区域时以 `selected_images` 为准（不压缩）；
   - `"none"`：永不降采样（原分辨率提交）。其他/缺失值按 `except_observe` 处理。
 - `image_max_dimension`：降采样后长边上限（px，默认 1568）；图片长边已不大于该值时原样提交；设为 `0`（或 `image_downsample: "none"`）等效关闭降采样。JPEG 保持 JPEG（质量 85），其余转为 PNG。
 - 仅当模型 `supports_images: true` 且请求 `meta.use_images` 开启时，上述策略才生效。

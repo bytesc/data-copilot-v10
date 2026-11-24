@@ -2,7 +2,7 @@ from utils.perf_log import record_first_chunk, record_llm_complete, record_llm_i
 from agent.utils.llm_access.LLM import (
     get_model_config, get_extra_body, get_current_use_images, get_current_session_id,
 )
-from agent.utils.llm_access.image_input import build_user_content, resolve_image_max_dimension
+from agent.utils.llm_access.image_input import build_user_content
 from data_access.llm_log import record_llm_call, messages_to_json
 
 import time
@@ -11,7 +11,7 @@ import time
 def _build_messages(question, model_cfg, images=None):
     content = question
     if images and model_cfg.get("supports_images") and get_current_use_images():
-        content = build_user_content(question, images, max_dim=resolve_image_max_dimension())
+        content = build_user_content(question, images)
     return [{"role": "user", "content": content}]
 
 

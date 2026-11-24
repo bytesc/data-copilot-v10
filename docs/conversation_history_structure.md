@@ -335,7 +335,7 @@ blackboard 由 `utils/blackboard.py` 维护：
 - `update_code_images()`：`generate_and_execute` 执行完成后覆盖写入 `recent_generated_images` 区域
 - `normalize_selected_images()`：把 `select_images` 的输入规范为 `{"path", "reason"}` 列表并去重
 - `utils/image_ingest.py` 的 `ingest_uploaded_images()`：请求摄取时把 user 条目 `uploaded` 中的 base64 图片保存为 `upload_<8位小写字母>.png` 并**追加合并**进 `selected_images` 区域
-- `blackboard_input_images()`：按“`images` 在前、`selected_images` 在后”合并出提交给 LLM 的图片列表并去重
+- `blackboard_input_images()`：按“`images` 在前、`selected_images` 在后”合并出提交给 LLM 的图片列表并去重，每项为 `{"path", "generated"}`（生成的图片 `generated=True`，选中/上传的 `generated=False`）；同一 `path` 同时出现在两个区域时以 `selected_images` 为准（不压缩），供降采样策略区分来源
 - `replace_blackboard()`：保证 history 中只有一个 blackboard 条目，并固定在第一个位置
 - `get_blackboard()`：从完整 history 读取
 - `blackboard_section()`：渲染为 `## Blackboard` 提示词段（含 `images` / `selected_images` 区域）
