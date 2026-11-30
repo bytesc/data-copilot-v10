@@ -199,7 +199,7 @@ enable_sandbox_log: true      # 写沙箱审计日志到 sandbox_audit.log（每
 
 ### 请求格式（统一信封）
 
-JSON `POST/PUT/PATCH` 请求可选使用 `{meta, data}` 信封（模型调用选项只能通过信封传入）：携带信封时，`meta` 放模型调用选项，`data` 放原接口参数，后端解包后把 `data` 转发给原接口；未携带信封的普通 JSON 请求原样透传：
+JSON `POST/PUT/PATCH` 请求**必须**使用 `{meta, data}` 信封（模型调用选项只能通过信封传入）：`meta` 放模型调用选项，`data` 放原接口参数，后端解包后把 `data` 转发给原接口。缺少 `meta`(对象) 或 `data` 字段的 JSON 请求会被拒绝（HTTP 400，`code` 为 `envelope_required`），不再兼容旧的普通 JSON 请求体：
 
 ```json
 {

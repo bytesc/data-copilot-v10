@@ -216,7 +216,7 @@ DEV_PROXY_TARGET=http://127.0.0.1:8008
 
 ### 统一请求信封
 
-JSON `POST/PUT/PATCH` 的 HTTP 请求体可选使用 `{meta, data}` 信封（模型调用选项只能通过信封传入）；不携带信封的普通 JSON 原样透传。携带信封时请求体为：
+JSON `POST/PUT/PATCH` 的 HTTP 请求体**必须**使用 `{meta, data}` 信封（模型调用选项只能通过信封传入）；缺少 `meta`(对象) 或 `data` 字段的 JSON 请求返回 `400`（`code` 为 `envelope_required`）。携带信封时请求体为：
 
 ```json
 {
@@ -236,7 +236,7 @@ JSON `POST/PUT/PATCH` 的 HTTP 请求体可选使用 `{meta, data}` 信封（模
 - `meta` 只包含模型调用选择：`model`、`reasoning_effort`、`style`、`use_images`；为空字符串表示 `Default`。
 - `use_images` 控制是否随请求上传 blackboard 图片，仅对 `supports_images` 为 true 的模型生效；未携带时按模型能力取默认值（支持则为 true，不支持则为 false）。前端 Images 开关的状态会缓存在 localStorage 并随每次请求发送。
 - 后端中间件读取 `meta` 后只把 `data` 交给原 Pydantic 接口，因此下文各请求模型的示例均表示 `data` 内容。
-- 未使用信封的普通 JSON 请求原样透传（不会返回 `400`），但无法携带模型调用选项；也没有 header 回退。
+- 缺少 `{meta, data}` 信封的 JSON POST/PUT/PATCH 请求会被拒绝（HTTP 400，`code` 为 `envelope_required`）；旧的普通 JSON 请求体不再兼容，也没有 header 回退。
 - 后端不保存用户选择；浏览器用 localStorage 的 `data-copilot-llm-config` 缓存模型配置列表和当前选择，并在每次请求中发送。
 - 启动时从后端动态获取配置列表；若与浏览器缓存不一致，或选择的模型/Depth/Style 已无效，则回退默认值（第一个模型、第一个 Depth、`Default` Style）。
 - GET/DELETE 没有请求体，不使用信封。

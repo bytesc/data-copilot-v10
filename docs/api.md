@@ -2,9 +2,9 @@
 
 Base URL: `http://<host>:8008`
 
-> **统一请求信封（可选）**：JSON `POST/PUT/PATCH` 可以发送
+> **统一请求信封（必填）**：JSON `POST/PUT/PATCH` 必须发送
 > `{"meta": {"model": "...", "reasoning_effort": "...", "style": "...", "use_images": true}, "data": {...}}`。
-> 下文请求体示例若无特别说明，展示的是 `data` 内容。信封为可选：中间件仅在请求同时携带 `meta` 与 `data` 时自动解包（`meta` 用于本次 LLM 调用，`data` 作为转发给接口的新请求体）；未携带信封的普通 JSON 主体原样透传，不会返回 `400`。
+> 下文请求体示例若无特别说明，展示的是 `data` 内容。信封为**必填**：中间件解包 `meta`（用于本次 LLM 调用）与 `data`（作为转发给接口的新请求体）；请求体缺少 `meta`(对象) 或 `data` 字段时会返回 `400`（`code` 为 `envelope_required`），不再兼容旧的普通 JSON 主体。
 > 模型选项（`model`/`reasoning_effort`/`style`/`use_images`）只能经信封（JSON）或 Multipart 的 `meta` 表单字段传入，后者目前仅 `/upload-txt/` 会读取。
 > `reasoning_effort` / `style` 为空字符串表示 `Default`。`use_images` 控制是否随请求上传 blackboard 图片，仅对 `supports_images=true` 的模型生效；未携带时按模型能力取默认值。后端不保存选择，GET/DELETE 不使用信封。
 > **用户上传图片**不走 Multipart、也没有独立接口：前端把图片以 base64 放进 `data.conversation_history` 的 user 条目的 `uploaded` 字段（`[{"name": "a.png", "data": "data:image/png;base64,..."}]`）。后端信封中间件会解码保存为 `tmp_imgs/upload_<8位小写字母>.png`，把 `uploaded` 改写为文件名列表，并追加合并进 blackboard 的 `selected_images` 区域。详见 [4. Agent 核心流程](#4-agent-核心流程-sse-流式) 的「用户上传图片」小节。
@@ -451,7 +451,7 @@ data: {"type":"done","content":""}
 2. 把该条目的 `uploaded` 改写为文件名列表 `["upload_abcd1234.png"]`。
 3. 把这些文件名追加合并进 blackboard 的 `selected_images` 区域（每项 `{"path", "reason": "user uploaded image"}`，按 `path` 去重，不覆盖已有选中项）。
 
-处理发生在路由之前且**幂等**：后续阶段收到的 `conversation_history` 里 `uploaded` 已是文件名，不会再解码或重复合并；当前请求构建的 `## Context` 已能看到 `Uploaded images: ...` 文件名列表。文件名随会话历史持久化；若 `meta.use_images` 开启且模型 `supports_images=true`，图片会按 `selected_images` 规则作为 `image_url` 提交。该摄取只在请求携带 `{meta, data}` 信封（`meta` 为对象且请求体含 `data`）时发生——`unified_request_envelope` 仅在同时存在 `meta`(对象) 与 `data` 时解包；未使用信封的普通 JSON 请求即使带 `uploaded`，也不会被解码保存或合并进 blackboard。
+处理发生在路由之前且**幂等**：后续阶段收到的 `conversation_history` 里 `uploaded` 已是文件名，不会再解码或重复合并；当前请求构建的 `## Context` 已能看到 `Uploaded images: ...` 文件名列表。文件名随会话历史持久化；若 `meta.use_images` 开启且模型 `supports_images=true`，图片会按 `selected_images` 规则作为 `image_url` 提交。该摄取发生在 `unified_request_envelope` 解包信封时；由于 `{meta, data}` 信封是 JSON 请求的必填格式，携带 `uploaded` 的合法 JSON 请求一定会经过这里被解码保存并合并进 blackboard。
 
 > 前端卡控最多 10 张；后端同样有硬性上限（`utils/image_ingest.py`）：单请求最多解码/保存 10 张（`MAX_IMAGES_PER_REQUEST`），总字节上限 50 MB（`MAX_TOTAL_IMAGE_BYTES`，按 base64 长度保守估算）。超限的图片会被静默丢弃（原始 base64 同时从历史中剔除），图片保存失败或为空也会被跳过，均不影响其余消息。
 
@@ -993,7 +993,7 @@ data: {"phase":"act","sub_phase":"generate_document","type":"done","content":"<f
 
 | 状态码 | 含义 |
 |--------|------|
-| 400 | 请求参数错误（如 sys-knowledge PUT 未提供任何字段、上传非 CSV/空文件）；缺省 `{meta, data}` 信封**不会**报 400（信封为可选，见文首说明） |
+| 400 | 请求参数错误（如 sys-knowledge PUT 未提供任何字段、上传非 CSV/空文件）；JSON `POST/PUT/PATCH` 缺少 `{meta, data}` 信封也返回 400（`code` 为 `envelope_required`，见文首说明） |
 | 403 | 功能被配置禁用（`enable_edit=false` 时数据/知识管理接口） |
 | 404 | 资源不存在 |
 | 409 | 资源冲突（如键已存在）|

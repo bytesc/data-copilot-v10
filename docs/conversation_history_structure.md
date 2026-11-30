@@ -609,11 +609,13 @@ LLM 输出的 JSON 对象，格式为 `{"description": "...", "todo": [...]}`。
 
 ## document
 
-文档生成接口产出的完整文档内容，用于历史重建：
+该条目**只在从操作日志重建历史时产生**（`data_access/observe_log.py` 的 `_rebuild_from_operations()`），对应 `session_operation_log` 中 `api_endpoint == "/api/generate-document/stream/"` 的操作：
 
 ```json
-{"role":"assistant","type":"document","content":"...markdown..."}
+{"role":"assistant","type":"document","content":"Document generated: {title}, {N} parts"}
 ```
+
+> 注意：该条目的 `content` 取自操作记录的 `msg` 字段（形如 `Document generated: {title}, {N} parts` 的**一行摘要**），**不是**完整 markdown 正文——完整正文落在操作日志的 `ans` 字段，且落库时截断到 5000 字。实时流式生成（`/api/generate-document/*` 各流）不会写入 `type:"document"` 条目：文档正文随终态 `done` 事件的 `conversation_history` 或经 act 的 `generate_document` action 路径进入历史（见 [`sse_event_flow.md`](sse_event_flow.md)）。因此从日志重建出的 `document` 条目只提供该次文档生成的摘要，并不携带完整文档内容。
 
 ## 上下文渲染
 

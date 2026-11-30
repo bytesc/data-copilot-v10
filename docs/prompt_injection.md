@@ -126,6 +126,8 @@ value LONGTEXT
 
 另外，`brief_info` 表（结构为 `attr` / `value`）用于存储 `db_brief`、`base_knowledge_brief`、`mcp_brief`、`custom_func_brief` 的 DB 侧内容；`_get_brief_value()` 会把它**追加**到对应 MD 内容之后（`md_fallback + "\n\n" + db_value`，是合并而非覆盖），两者一起注入。
 
+> 注：上表中的 `base_knowledge`、`doc_guide`、`code_guide`、`graph_code_guide`、`think_guide` 五张表**仅在 `enable_base_knowledge` 为 true 时由 `main.py` 启动创建**（`db_query_guide` 与本段的 `brief_info` 不受该开关影响，始终创建）。关闭 `enable_base_knowledge` 后这些表不存在，依赖它们的注入源（`BASE`、`DOC`、`THINK_KNOWLEDGE`、代码生成的 `code_guide` / `graph_code_guide`、`explore_base_knowledge`）会静默为空并打印 `[WARNING]`。手动 `init.sql` 部署受此影响；`docker/docker-init.sql` 无条件建表，不受影响。
+
 ### 3. 动态注入机制：`_DynamicStr`
 
 `get_base_knowledge.py` 定义了一个代理类，使模块级变量在每次使用时重新计算，而非在导入时固定：

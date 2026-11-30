@@ -238,14 +238,19 @@ def _dataframe_to_records(df):
 
 @app.middleware("http")
 async def unified_request_envelope(request: Request, call_next):
-    """解析 {meta, data} 信封，兼容普通 JSON 主体。
+    """解析 {meta, data} 信封（JSON POST/PUT/PATCH 必填）。
 
     携带信封的请求（``{"meta": {...}, "data": ...}``）会被解包：meta 用于本次
     LLM 调用（模型/Depth/Style/图片），data 作为新主体转发给原接口。
 
-    未携带信封的 JSON 主体原样透传。    非 LLM 接口（如 sys-knowledge CRUD、
-    doc-workspace、/api/models/* 等）直接发送普通 JSON，不应被强制要求信封；
-    同时外部调用方既可以用普通 JSON，也可以用信封，两种方式都可用。
+    信封是 JSON 请求体的强制格式：缺少 ``meta``(对象) 或 ``data`` 字段的 JSON
+    POST/PUT/PATCH 请求一律返回 400 ``envelope_required``，不再兼容旧的普通
+    JSON 主体。这样图片摄取（``ingest_uploaded_images``）、模型选择与请求体
+    校验对所有调用方行为一致：不会再出现"普通 JSON 带 uploaded 图片被静默跳过、
+    原始 base64 直接入库"的情况。
+
+    非 JSON 请求不受影响：GET/DELETE 无请求体；multipart 上传的模型选项仍通过
+    ``meta`` 表单字段传入（目前仅 /upload-txt/ 读取）。
     """
     # Expose the request's LLM phase (from its path) to the image downsampling
     # policy; must be set before call_next so it propagates to the endpoint's
@@ -259,34 +264,46 @@ async def unified_request_envelope(request: Request, call_next):
         except (TypeError, ValueError):
             payload = None
         if (
-            isinstance(payload, dict)
-            and isinstance(payload.get("meta"), dict)
-            and "data" in payload
+            not isinstance(payload, dict)
+            or not isinstance(payload.get("meta"), dict)
+            or "data" not in payload
         ):
-            _apply_meta(payload["meta"])
-            data = payload["data"]
-            if isinstance(data, dict):
-                set_current_session_id(data.get("session_id"))
-            if isinstance(data, dict) and isinstance(data.get("conversation_history"), list):
-                data["conversation_history"] = ingest_uploaded_images(data["conversation_history"])
-            inner = json.dumps(data, ensure_ascii=False).encode("utf-8")
-            request._body = inner
-            headers = [
-                (k, v) for k, v in request.scope["headers"]
-                if k.lower() != b"content-length"
-            ]
-            headers.append((b"content-length", str(len(inner)).encode()))
-            request.scope["headers"] = headers
-            # ``request.headers`` was read at the top of this middleware, which
-            # cached a ``Headers`` built from the *old* scope. Rebuild it so the
-            # rewritten content-length is visible downstream, and drop any cached
-            # parsed JSON so the new body is re-parsed.
-            request._headers = Headers(scope=request.scope)
-            if hasattr(request, "_json"):
-                del request._json
-        elif isinstance(payload, dict) and payload.get("session_id"):
-            # Plain (non-envelope) JSON body carrying a session id.
-            set_current_session_id(payload.get("session_id"))
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": (
+                        "A {meta, data} request envelope is required for JSON "
+                        "POST/PUT/PATCH requests."
+                    ),
+                    "code": "envelope_required",
+                    "hint": (
+                        'Wrap the body as {"meta": {...}, "data": {...}}. Model '
+                        "options (model/reasoning_effort/style/use_images) go in "
+                        "meta; the endpoint arguments go in data."
+                    ),
+                },
+            )
+        _apply_meta(payload["meta"])
+        data = payload["data"]
+        if isinstance(data, dict):
+            set_current_session_id(data.get("session_id"))
+        if isinstance(data, dict) and isinstance(data.get("conversation_history"), list):
+            data["conversation_history"] = ingest_uploaded_images(data["conversation_history"])
+        inner = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        request._body = inner
+        headers = [
+            (k, v) for k, v in request.scope["headers"]
+            if k.lower() != b"content-length"
+        ]
+        headers.append((b"content-length", str(len(inner)).encode()))
+        request.scope["headers"] = headers
+        # ``request.headers`` was read at the top of this middleware, which
+        # cached a ``Headers`` built from the *old* scope. Rebuild it so the
+        # rewritten content-length is visible downstream, and drop any cached
+        # parsed JSON so the new body is re-parsed.
+        request._headers = Headers(scope=request.scope)
+        if hasattr(request, "_json"):
+            del request._json
     return await call_next(request)
 
 

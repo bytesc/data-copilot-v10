@@ -1,8 +1,8 @@
 # Action 输入输出文档
 
-> 文中 API 入参示例展示的是统一请求信封中的 `data` 内容。请求体既可以使用信封
-> `{"meta": {"model": "...", "reasoning_effort": "...", "style": "...", "use_images": true}, "data": {...}}`，
-> 也可以直接发送普通 JSON（内容与信封中的 `data` 相同）。信封为**可选**：后端仅在请求同时携带 `meta`（对象）与 `data` 时解包，未携带信封的普通 JSON 原样透传（不会返回 `400`）。模型调用选项（`model`/`reasoning_effort`/`style`/`use_images`）只能经信封（或 Multipart 的 `meta` 表单字段）传入。
+> 文中 API 入参示例展示的是统一请求信封中的 `data` 内容。请求体**必须**使用信封
+> `{"meta": {"model": "...", "reasoning_effort": "...", "style": "...", "use_images": true}, "data": {...}}`。
+> 信封为**必填**：后端解包 `meta`（模型调用选项）与 `data`（接口入参）；缺少 `meta`（对象）或 `data` 字段的 JSON 请求返回 `400`（`code` 为 `envelope_required`），不再兼容直接发送的普通 JSON。模型调用选项（`model`/`reasoning_effort`/`style`/`use_images`）只能经信封（或 Multipart 的 `meta` 表单字段）传入。
 
 每个环节记录三项：**输入**（LLM 决策输出的 JSON / API 入参）、**输出**（写入 `conversation_history` 的条目）、**上下文**（`history_to_text` 转换后喂给 LLM 的文本）。
 
