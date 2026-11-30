@@ -377,8 +377,11 @@ def _build_namespace():
         _emit({"t": "error", "kind": "environment_error", "msg": f"failed to load tool functions: {exc}"})
     try:
         from agent.tools import tools_def
-        for name in ("exe_sql", "load_data", "explain_data", "get_save_image_path",
-                     "exe_mcp", "search_web", "fetch_webpage"):
+        # `exe_mcp` 不在此回退列表中：它来自上面的 FUNCTION_DICT（enable_mcp 为 false 时已省略），
+        # 此回退不得在 MCP 关闭时把它重新引入。
+        for name in ("exe_sql", "load_data", "explain_data",
+                     "get_save_image_path", "search_web",
+                     "fetch_webpage"):
             func = getattr(tools_def, name, None)
             if func is not None: namespace.setdefault(name, func)
     except Exception: pass
