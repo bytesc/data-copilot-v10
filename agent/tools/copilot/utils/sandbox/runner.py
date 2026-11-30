@@ -93,24 +93,74 @@ def _serialize(item, max_rows, max_bytes):
         return {"t": "str", "v": str(item)}
 
 
+class SandboxEnvironmentError(RuntimeError):
+    """Raised when the child cannot build the libraries/tools it needs to run."""
+
+
+def _apply_sys_path(job):
+    """Restore the parent's module search paths inside this child process.
+
+    The child is spawned with ``-E -s`` and a scrubbed environment, so a library
+    the parent resolves through the user site-packages (``~/.local/...``) or
+    ``PYTHONPATH`` would otherwise be invisible here and crash the run. The parent
+    passes its own ``sys.path`` in the job; adding the missing entries restores
+    parity WITHOUT re-enabling user site or inheriting environment variables.
+    """
+    for path in job.get("sys_path") or []:
+        if isinstance(path, str) and path and path not in sys.path:
+            sys.path.append(path)
+
+
 def _build_namespace():
     import datetime as _datetime
     import json as _json
     import math
     import re as _re
 
-    import matplotlib
-    import matplotlib.pyplot as plt
-    import numpy as np
-    import pandas as pd
-    import PIL
-    import seaborn as sns
-
     namespace = {
-        "pd": pd, "np": np, "plt": plt, "sns": sns, "PIL": PIL,
         "math": math, "json": _json, "re": _re, "datetime": _datetime,
-        "matplotlib": matplotlib,
     }
+
+    missing = []
+    try:
+        import numpy as np
+        namespace["np"] = np
+    except Exception as exc:
+        missing.append(f"numpy ({type(exc).__name__}: {exc})")
+    try:
+        import pandas as pd
+        namespace["pd"] = pd
+    except Exception as exc:
+        missing.append(f"pandas ({type(exc).__name__}: {exc})")
+    try:
+        import matplotlib
+        namespace["matplotlib"] = matplotlib
+    except Exception as exc:
+        missing.append(f"matplotlib ({type(exc).__name__}: {exc})")
+    try:
+        import matplotlib.pyplot as plt
+        namespace["plt"] = plt
+    except Exception as exc:
+        missing.append(f"matplotlib.pyplot ({type(exc).__name__}: {exc})")
+    try:
+        import PIL
+        namespace["PIL"] = PIL
+    except Exception as exc:
+        missing.append(f"PIL ({type(exc).__name__}: {exc})")
+    try:
+        import seaborn as sns
+        namespace["sns"] = sns
+    except Exception as exc:
+        missing.append(f"seaborn ({type(exc).__name__}: {exc})")
+
+    # A missing library is an environment problem, not a code problem: report it
+    # as a clean terminal error instead of letting the import crash the process
+    # (which the parent would misreport as a resource-limit kill).
+    if missing:
+        raise SandboxEnvironmentError(
+            "sandbox environment is missing required libraries: "
+            + "; ".join(missing)
+        )
 
     # Chinese font for this fresh process only.
     try:
@@ -130,7 +180,7 @@ def _build_namespace():
         from agent.tools.get_function_info import FUNCTION_DICT
         namespace.update(FUNCTION_DICT)
     except Exception as exc:
-        _emit({"t": "error", "kind": "environment_error", "msg": f"failed to load tool functions: {exc}"})
+        raise SandboxEnvironmentError(f"failed to load tool functions: {exc}") from exc
 
     try:
         from agent.tools import tools_def
@@ -311,12 +361,27 @@ def _execute(job):
     max_rows = int(job["max_df_rows"])
     max_bytes = int(job["max_line_mb"]) * 1024 * 1024
 
+    _apply_sys_path(job)
     _apply_llm_selection(job.get("llm_selection"))
     # Import the heavy libraries BEFORE starting the stdin reply reader: a
     # background thread blocked on a stdin read concurrently with numpy's first
     # import deadlocks on some platforms. All heavy imports are cached here, and
-    # tool code does not import new heavy modules at call time.
-    namespace = _build_namespace()
+    # tool code does not import new heavy modules at call time. Any failure here
+    # is an ENVIRONMENT problem, so it is reported as such and never crashes the
+    # child (a bare traceback/exit would look like a resource-limit kill).
+    try:
+        namespace = _build_namespace()
+    except SandboxEnvironmentError as exc:
+        _emit({"t": "error", "kind": "environment_error", "msg": str(exc)})
+        return
+    except Exception as exc:  # pragma: no cover - unexpected setup failure
+        _emit({
+            "t": "error",
+            "kind": "environment_error",
+            "msg": f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}",
+        })
+        return
+
     _start_rpc_reader()
     _install_llm_proxy()
     # Install the runtime guard LAST, immediately before the generated code runs,
@@ -331,6 +396,12 @@ def _execute(job):
         for item in func():
             _emit(_serialize(item, max_rows, max_bytes))
         _emit({"t": "done"})
+    except SyntaxError as exc:
+        _emit({
+            "t": "error",
+            "kind": "syntax_error",
+            "msg": f"{type(exc).__name__}: {exc}\n{traceback.format_exc()}",
+        })
     except Exception as exc:
         _emit({
             "t": "error",

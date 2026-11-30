@@ -8,8 +8,9 @@ network connections performed deep inside whitelisted libraries such as
 Two independent allow-lists are applied:
 
 * **file access** — ``open`` / ``io.open_code`` are only allowed for approved
-  paths (``tmp_imgs``, the project's Python source, stdlib / site-packages, the
-  bundled ``assets`` dir, the matplotlib config dir, plus any extra dirs/files
+  paths (``tmp_imgs``, the project's Python source, stdlib / site-packages —
+  including the user site and every dir on ``sys.path`` — the bundled ``assets``
+  dir, the matplotlib config dir, plus any extra dirs/files
   from ``sandbox.yaml``). Everything else — notably ``config/config.yaml`` and
   ``agent/utils/llm_access/*.txt`` — is denied. ``deny`` always wins.
 * **network** — ``socket.connect`` / ``socket.getaddrinfo`` are only allowed for
@@ -110,14 +111,42 @@ class _Guard:
             else:
                 self.deny_paths.append(self._resolve(_text))
 
-        # Interpreter-dependent roots: their actual paths cannot be written
-        # statically (they depend on the running Python), so their use is decided
-        # by config flags and the paths are derived here.
+        # Interpreter-dependent read-only roots, decided by the ``python_libs``
+        # flag and derived here (their actual paths depend on the running Python).
+        # Seeded from the prefix roots (stdlib / site-packages under sys.prefix),
+        # the ``site`` module's site-packages dirs, and every existing directory
+        # on ``sys.path``. The last part keeps the guard aligned with where
+        # packages actually live: the child is spawned with ``-E -s`` but the
+        # parent's search paths are forwarded to it, so a user-site install
+        # (``~/.local/...``) or a ``PYTHONPATH`` / ``--target`` dir is importable
+        # here and must be readable too, or lazy imports inside pandas/numpy
+        # (e.g. ``pandas.io.formats.csvs`` during ``df.to_csv()``) fail closed.
         self.lib_roots = []
         if fa.get("python_libs"):
-            for p in (sys.prefix, sys.base_prefix, getattr(sys, "exec_prefix", "")):
+            candidates = [sys.prefix, sys.base_prefix, getattr(sys, "exec_prefix", "")]
+            try:
+                import site
+                candidates += list(getattr(site, "getsitepackages", lambda: [])() or [])
+                user_site = getattr(site, "getusersitepackages", lambda: "")()
+                if user_site:
+                    candidates.append(user_site)
+            except Exception:
+                pass
+            candidates += list(sys.path)
+            project_key = os.path.normcase(self.project)
+            for p in candidates:
+                if not p:
+                    continue
                 real = _as_real(p)
-                if real and real not in self.lib_roots:
+                if not real or not os.path.isdir(real):
+                    continue
+                # The project root is governed by ``code_exts`` (source files
+                # only), so it must NOT become a blanket read root. A venv or
+                # site-packages dir placed under the project has a deeper path
+                # and is unaffected by this exact-match exclusion.
+                if os.path.normcase(real) == project_key:
+                    continue
+                if real not in self.lib_roots:
                     self.lib_roots.append(real)
 
         self.mpl_dir = ""

@@ -177,6 +177,7 @@ _ENV_ALLOW = (
     "PATH", "PATHEXT", "SYSTEMROOT", "SystemRoot", "WINDIR", "COMSPEC",
     "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
     "PROGRAMDATA", "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "TZ", "OS",
+    "PYTHONPATH",
 )
 
 
@@ -371,6 +372,11 @@ def _iter_items(code, session_id=""):
     job = {
         "code": code,
         "project_root": str(_PROJECT_ROOT),
+        # The child runs with ``-E -s`` and a scrubbed environment, so it cannot
+        # see libraries the parent resolves through the user site-packages or
+        # PYTHONPATH. Forward the parent's live search paths so the child can
+        # import the same plotting/data stack instead of crashing at startup.
+        "sys_path": [path for path in sys.path if path],
         "max_df_rows": cfg["max_df_rows"],
         "max_line_mb": cfg["max_line_mb"],
         "llm_selection": _current_llm_selection(),
@@ -471,8 +477,14 @@ def _iter_items(code, session_id=""):
 
         if not finished:
             # The child vanished without a terminal message: killed by a resource
-            # limit (memory/CPU/file size) or crashed. Surface it as an error so
-            # the caller retries instead of silently accepting a partial result.
+            # limit (memory/CPU/file size) or crashed. Give it a brief moment to
+            # be reaped so the reported exit code is the real one instead of None,
+            # then surface it as an error so the caller retries instead of
+            # silently accepting a partial result.
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                pass
             raise SandboxError(
                 _unexpected_exit_message(proc, err_path), kind="resource_limit"
             )
