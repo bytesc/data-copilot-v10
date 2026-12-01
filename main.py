@@ -67,6 +67,9 @@ try:
 except (TypeError, ValueError):
     _LLM_TPH_LIMIT = 0
 
+if not config_data.get('enable_code_sandbox', True):
+    print("[SECURITY WARNING] enable_code_sandbox is FALSE: LLM-generated code runs in the main process with no sandbox (no isolation/limits/guard).", flush=True)
+
 # Endpoints that call the LLM, and therefore count against the hourly token
 # budget. Only these are gated; every other API is unaffected. Prefixes are
 # matched so sub-paths (e.g. /api/generate-document/stream/unified/) are covered.

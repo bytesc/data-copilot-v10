@@ -170,10 +170,17 @@ def filter_functions_stream(question, llm):
 
     function_list = [part.strip() for part in function_list_str.split(',')]
     function_list = [f for f in function_list if f]
+    # Whitelist against the real catalog so a hallucinated/invalid function name
+    # is never returned to the frontend or persisted downstream. An empty model
+    # response keeps its meaning ("all functions may be needed"); otherwise only
+    # names that actually exist are kept (deduplicated, model order preserved).
     if not function_list:
         selected_functions = list(FUNCTION_DICT.keys())
     else:
-        selected_functions = function_list
+        selected_functions = []
+        for name in function_list:
+            if name in FUNCTION_DICT and name not in selected_functions:
+                selected_functions.append(name)
         for f in IMPORTANT_FUNC:
             if f not in selected_functions:
                 selected_functions.append(f)
