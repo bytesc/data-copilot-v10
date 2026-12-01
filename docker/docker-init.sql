@@ -142,7 +142,17 @@ CREATE TABLE IF NOT EXISTS `brief_info` (
   `value` LONGTEXT COMMENT '属性值'
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='简要信息表';
 
-INSERT INTO `brief_info` (`attr`, `value`) VALUES ('db_brief', '');
-INSERT INTO `brief_info` (`attr`, `value`) VALUES ('base_knowledge_brief', '');
-INSERT INTO `brief_info` (`attr`, `value`) VALUES ('mcp_brief', '');
-INSERT INTO `brief_info` (`attr`, `value`) VALUES ('custom_func_brief', '');
+-- Idempotent seed: insert each attr only when it is not present yet, so
+-- re-running this script does not create duplicate rows (the table has no key).
+-- The target table is joined in the FROM clause (not referenced in a subquery),
+-- which MySQL allows for INSERT ... SELECT.
+INSERT INTO `brief_info` (`attr`, `value`)
+SELECT `new`.`attr`, `new`.`value`
+FROM (
+  SELECT 'db_brief' AS `attr`, '' AS `value`
+  UNION ALL SELECT 'base_knowledge_brief', ''
+  UNION ALL SELECT 'mcp_brief', ''
+  UNION ALL SELECT 'custom_func_brief', ''
+) AS `new`
+LEFT JOIN `brief_info` AS `existing` ON `existing`.`attr` = `new`.`attr`
+WHERE `existing`.`attr` IS NULL;

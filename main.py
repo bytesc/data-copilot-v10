@@ -30,7 +30,6 @@ from agent.plain_chat import get_plain_chat, get_plain_chat_stream
 from agent.data_comment import get_llm_data_comment
 
 from data_access.insert_data_from_csv import process_csv_to_database
-from data_access.read_db import get_all_comments_from_table
 from data_access.db_conn import engine
 from utils.get_config import config_data
 from utils.image_ingest import ingest_uploaded_images

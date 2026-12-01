@@ -69,6 +69,12 @@ def record_session_operation(
 ):
     if not session_id:
         return
+    # ``msg`` maps to a VARCHAR(512) column. Callers may pass an unbounded
+    # string (e.g. a search keyword or a document title), and an oversized value
+    # makes the INSERT raise, which would silently drop the whole log row. Cap it
+    # here so every caller is covered without each having to truncate.
+    msg = "" if msg is None else str(msg)
+    msg = msg[:500]
     try:
         with sys_engine.connect() as conn:
             conn.execute(
