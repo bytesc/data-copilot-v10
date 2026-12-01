@@ -175,4 +175,4 @@ mysql -u root -p -e "CREATE USER IF NOT EXISTS 'readonly'@'%' IDENTIFIED BY '123
 | 后端一直卡在 `Waiting for MySQL to be ready` | 确认 MySQL 可达且 `config.yaml` 的 DSN 端口写对（本机 docker 库写宿主发布端口）；库名与 `docker-init.sql` 一致；必要时 `docker compose -f docker/docker-compose.mysql.yml -p docker down -v` 重初始化 |
 | LLM 调用鉴权失败 | 缺少 `agent/utils/llm_access/<key_file>`；补上后重建镜像（Docker）或重启后端 |
 | 改了 `config.yaml` 后容器行为未变 | 容器用的是构建时打包的 config，需 `docker compose -f docker/docker-compose.app.yml -p docker-app up -d --build` 重建后端镜像 |
-| 街景/静态地图截图失败 | 后端镜像 `playwright install` 有 60s 超时，超时被跳过（构建日志有 WARNING），该功能运行时不可用 |
+| 街景/静态地图截图失败 | 后端镜像 `playwright install` 有 120s 超时，超时被跳过（构建日志有 WARNING），该功能运行时不可用；另需沙箱资源够用（`config/sandbox.yaml` 的 `code_exec.max_memory_mb` / `max_processes`），过小会导致 Chromium 启动即被 `TargetClosedError` 杀掉 |

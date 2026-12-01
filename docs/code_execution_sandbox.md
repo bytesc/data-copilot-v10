@@ -115,9 +115,9 @@ data = {
 # 资源上限
 code_exec:
   timeout: 600        # 总超时秒数（主进程墙钟计时，10 分钟）
-  max_memory_mb: 1536 # 内存上限
+  max_memory_mb: 4096 # 内存上限
   cpu_rate: 120       # CPU 秒数上限
-  max_processes: 64   # 进程/线程数上限
+  max_processes: 512  # 进程/线程数上限
   max_file_mb: 64     # 单文件大小上限
   max_df_rows: 50000  # DataFrame 超过此行数则截断后再传回
   max_line_mb: 20     # 单条协议行硬上限

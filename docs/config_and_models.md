@@ -147,9 +147,9 @@ enable_sandbox_log: true       # 写沙箱审计日志到 sandbox_audit.log（�
 ```yaml
 code_exec:            # 资源上限
   timeout: 600        # 总超时秒数
-  max_memory_mb: 1536 # 内存上限（POSIX RLIMIT_AS / Windows Job Object）
+  max_memory_mb: 4096 # 内存上限（POSIX RLIMIT_AS / Windows Job Object）
   cpu_rate: 120       # CPU 秒上限（POSIX RLIMIT_CPU）
-  max_processes: 64   # 进程/线程上限（POSIX RLIMIT_NPROC）
+  max_processes: 512  # 进程/线程上限（POSIX RLIMIT_NPROC）
   max_file_mb: 64     # 单文件大小上限（POSIX RLIMIT_FSIZE）
   max_df_rows: 50000  # DataFrame 超过则截断
   max_line_mb: 20     # 单条协议行上限
