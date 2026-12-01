@@ -35,13 +35,13 @@ Base URL: `http://<host>:8008`
 **响应** `200`
 ```json
 {
-  "enable_mcp": true,
+  "enable_mcp": false,
   "enable_base_knowledge": true,
   "enable_web_search": true,
   "enable_fetch_url": true,
   "enable_target_knowledge": false,
   "enable_edit": true,
-  "max_steps": 999,
+  "max_steps": 99,
   "models": [
     {
       "id": "deepseek-v4.1-flash",

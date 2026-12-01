@@ -302,11 +302,11 @@ blackboard 是完整 history 的第一个元素，保存 explore 类动作选中
 | `recent_generated_images` | `generate_and_execute` | `images` |
 | `selected_images` | `select_images` / 用户上传图片 | `images`（每项为 `{"path", "reason"}`） |
 
-`recent_generated_images` 区域保存最近一次代码执行生成的图片列表（本地图片通常只存文件名，如 `xxx.png`；本机静态地址或外部 http 图片保留完整 URL）：每次 `generate_and_execute` 执行完成后**覆盖更新**，会经 `blackboard_to_text` 渲染进 `## Blackboard` 提示词段喂给 LLM，前端 Blackboard 弹窗也从该区域读取展示。新写入一律使用键名 `recent_generated_images`；读取时兼容历史持久化数据中的旧拼写键 `rencent_generated_images`（以及更早的 `images`）作为回退，避免旧历史中已生成的图片丢失。
+`recent_generated_images` 区域保存最近一次代码执行生成的图片列表（只收集本地 `tmp_imgs` 图片并统一存为文件名，如 `xxx.png`；外部 http 图片不会被收集）：每次 `generate_and_execute` 执行完成后**覆盖更新**，会经 `blackboard_to_text` 渲染进 `## Blackboard` 提示词段喂给 LLM，前端 Blackboard 弹窗也从该区域读取展示。新写入一律使用键名 `recent_generated_images`；读取时兼容历史持久化数据中的旧拼写键 `rencent_generated_images`（以及更早的 `images`）作为回退，避免旧历史中已生成的图片丢失。
 
 `selected_images` 区域由 `select_images` action 写入，每项为 `{"path": "...", "reason": "..."}`：`path` 是本地 `tmp_imgs` 文件名或完整 `http(s)` 图片链接，`reason` 是一句话选中原因。每次 `select_images` 执行后**整体覆盖**该区域；`images: []` 会清空。用户上传的图片不通过 `select_images`，而是在请求摄取时**追加合并**进该区域（`reason` 为 `"user uploaded image"`，按 `path` 去重，不覆盖已有项）。该区域同样会渲染进 `## Blackboard`，并且其中的图片会排在上一次代码执行生成的 `images` 之后提交给支持多模态的模型。
 
-两个图片区域包含的格式一致，LLM 图片提交逻辑均兼容：
+LLM 图片提交逻辑对两个区域都适用，并按以下格式解析（其中 `recent_generated_images` 实际只会包含本地文件名，其余格式主要出现在 `selected_images`）：
 
 - `xxx.png` / `./tmp_imgs/xxx.png`：从本地 `tmp_imgs/` 读取并转为 base64 data URL。
 - `http://127.0.0.1:8008/tmp_imgs/xxx.png`：识别为本机静态图，同样读取本地文件转 base64。
@@ -497,7 +497,7 @@ LLM 输出的 JSON 对象，支持单 action 或多 action。Explore 类（explo
   "error":"[runtime_error] ...","error_kind":"runtime_error","code":"...","result":"...","images":["xxx.png"]}
 ```
 
-失败时 `error` 必填（带 `[error_kind]` 前缀），并附结构化 `error_kind` 字段（沙箱：`policy_violation` / `syntax_error` / `timeout` / `resource_limit` / `runtime_error` / `environment_error` / `job_error` / `config_error`；生成层：`code_format_error`，以及代码块缺 `def func(` 时在执行前即拦下的 `no_func`；主进程执行或异常未带 `kind` 时退化为 `execution_error`），供下一步 LLM 读取失败类型；`code` / `result` 在存在时保留。`images` 为本轮执行过程中生成的图片文件名列表（去重后，本地图片仅存文件名，外部 http 图片保留完整 URL），无论成功失败，只要生成过图片就保留；仅用于前端展示，不进入 LLM 上下文。
+失败时 `error` 必填（带 `[error_kind]` 前缀），并附结构化 `error_kind` 字段（沙箱：`policy_violation` / `syntax_error` / `timeout` / `resource_limit` / `runtime_error` / `environment_error` / `job_error` / `config_error`；生成层：`code_format_error`，以及代码块缺 `def func(` 时在执行前即拦下的 `no_func`；主进程执行或异常未带 `kind` 时退化为 `execution_error`），供下一步 LLM 读取失败类型；`code` / `result` 在存在时保留。`images` 为本轮执行过程中生成的图片文件名列表（去重后；只收集本地 `tmp_imgs` 图片并统一存为文件名，外部 http 图片不会被收集），无论成功失败，只要生成过图片就保留；仅用于前端展示，不进入 LLM 上下文。
 
 ### generate_document
 

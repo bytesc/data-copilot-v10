@@ -383,7 +383,7 @@
 > `done` 事件同时带顶层 `images` 与 `result.images` 两个字段。
 > 若 act 执行过程中抛出未捕获异常，会发出带 `fatal:true` 的终止错误事件：`{phase:"act", type:"error", content:"Internal error during `{action}`: ...", fatal:true}`，并仍追加一条 `history`。
 
-`exec_complete` / `done` 事件中的 `images` 字段携带本次代码执行生成的图片文件名列表（去重后；本地图片仅存文件名，外部 http 图片保留完整 URL）。前端渲染时拼接 `/tmp_imgs/`；该字段仅用于前端展示，不喂给 LLM。
+`exec_complete` / `done` 事件中的 `images` 字段携带本次代码执行生成的图片文件名列表（去重后；只收集本地 `tmp_imgs` 图片并统一存为文件名，外部 http 图片不会被收集）。前端渲染时拼接 `/tmp_imgs/`；该字段仅用于前端展示，不喂给 LLM。
 
 ## observe
 

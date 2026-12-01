@@ -277,7 +277,7 @@ keyword 为可选提示词，传递给 LLM 作为关注重点的提示，不用�
 
 失败时若条目带有 `result`（执行流在抛错前已经 yield 的部分输出），会以 `result (partial; execution failed afterwards)` 一并渲染进上下文，使下一轮 LLM 既看到错误、也看到已经跑出来的部分结果；没有 `result` 时只渲染 `error`。
 
-`images` 为本次执行生成的图片列表（去重后；本地图片通常只存文件名，本机静态地址或外部 http 图片保留完整 URL）。`act` 条目的该字段仅用于前端展示（`history_to_text` 不渲染），但会覆盖写入 blackboard 的 `recent_generated_images` 区域；模型 `supports_images=true` 且 `meta.use_images` 开启时，这些图片还会作为 `image_url` 内容附加到用户消息中，每张前带 `Image filename: ...` 标签。详见 [`conversation_history_structure.md`](conversation_history_structure.md)。
+`images` 为本次执行生成的图片列表（去重后；只收集本地 `tmp_imgs` 图片并统一存为文件名，外部 http 图片不会被收集）。`act` 条目的该字段仅用于前端展示（`history_to_text` 不渲染），但会覆盖写入 blackboard 的 `recent_generated_images` 区域；模型 `supports_images=true` 且 `meta.use_images` 开启时，这些图片还会作为 `image_url` 内容附加到用户消息中，每张前带 `Image filename: ...` 标签。详见 [`conversation_history_structure.md`](conversation_history_structure.md)。
 
 ---
 
