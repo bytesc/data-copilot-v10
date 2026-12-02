@@ -236,8 +236,14 @@ function historyToText(history) {
       // Think phase
       if (chatMode.value === 'think') {
         if (!canStep()) { await pauseForLimit(); return }
-        await runThinkPhase()
+        const thinkResult = await runThinkPhase()
         if (interruptRequested.value) { await pauseAfterInterrupt(); return }
+        if (thinkResult.streamFailed) {
+          addMessage('system', 'error', { content: 'Planning failed to complete. Stopping to avoid an endless loop.' })
+          isCompleted.value = true
+          isRunning.value = false
+          return
+        }
       }
 
       const fullQuestion = historyToText(conversationHistory.value)
@@ -316,8 +322,14 @@ function historyToText(history) {
       // Observe phase
       if (chatMode.value === 'think') {
         if (!canStep()) { await pauseForLimit(); return }
-        await runObservePhase()
+        const observeResult = await runObservePhase()
         if (interruptRequested.value) { await pauseAfterInterrupt(); return }
+        if (observeResult.streamFailed) {
+          addMessage('system', 'error', { content: 'Review failed to complete. Stopping to avoid an endless loop.' })
+          isCompleted.value = true
+          isRunning.value = false
+          return
+        }
       }
     }
   }
@@ -354,6 +366,7 @@ function historyToText(history) {
 
     let rawPlan = ''
     let thinking = ''
+    let streamFailed = false
     const gen = thinkStream({
       question: question.value,
       conversation_history: conversationHistory.value,
@@ -373,12 +386,16 @@ function historyToText(history) {
       } else if (event.type === 'error') {
         updateStreamingMessage(msgId, event.content, false, true)
         if (!event.silent) showErrorToast('Request failed')
-        if (isRateLimitedEvent(event)) interruptRequested.value = true
+        if (isRateLimitedEvent(event)) {
+          interruptRequested.value = true
+        } else if (event.fatal) {
+          streamFailed = true
+        }
       } else if (event.type === 'history') {
         handleHistoryEvent(event.history)
       }
     }
-    return {}
+    return { streamFailed }
   }
 
   async function runActionPhase() {
@@ -628,6 +645,7 @@ function historyToText(history) {
 
     let rawReview = ''
     let thinking = ''
+    let streamFailed = false
     const gen = observeStream({
       question: question.value,
       conversation_history: conversationHistory.value,
@@ -645,11 +663,16 @@ function historyToText(history) {
       } else if (event.type === 'error') {
         updateStreamingMessage(msgId, event.content, false, true)
         if (!event.silent) showErrorToast('Request failed')
-        if (isRateLimitedEvent(event)) interruptRequested.value = true
+        if (isRateLimitedEvent(event)) {
+          interruptRequested.value = true
+        } else if (event.fatal) {
+          streamFailed = true
+        }
       } else if (event.type === 'history') {
         handleHistoryEvent(event.history)
       }
     }
+    return { streamFailed }
   }
 
   function updateStreamingMessage(msgId, content, streaming = true, isError = false) {

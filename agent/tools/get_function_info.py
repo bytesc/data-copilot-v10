@@ -1,4 +1,4 @@
-from utils.context_trim import call_with_context_retry, stream_with_context_retry, cap_text
+from utils.context_trim import call_with_context_retry, cap_text
 from utils.get_config import config_data
 from .tools_def import explain_data, exe_sql, load_data, \
     get_save_image_path, search_web, fetch_webpage, exe_mcp
@@ -148,41 +148,3 @@ def get_function_info(question, llm, use_all_functions=False, brief=False):
         if import_list:
             function_import.append(import_list)
     return function_set, function_info, function_import
-
-
-def filter_functions_stream(question, llm):
-    yield {"type": "status", "content": "Analyzing available functions..."}
-
-    function_prompt = get_function_prompt(question)
-    prompt_length = len(function_prompt)
-    full_content = ""
-
-    for chunk, _ in stream_with_context_retry(lambda lvl: get_function_prompt(question, level=lvl), llm):
-        if not chunk:
-            continue
-        full_content += chunk
-        yield {"type": "chunk", "content": chunk}
-
-    function_list_str = full_content.strip()
-    if function_list_str == "solved":
-        yield {"type": "done", "content": full_content, "selected_functions": [], "solved": True, "prompt_length": prompt_length}
-        return
-
-    function_list = [part.strip() for part in function_list_str.split(',')]
-    function_list = [f for f in function_list if f]
-    # Whitelist against the real catalog so a hallucinated/invalid function name
-    # is never returned to the frontend or persisted downstream. An empty model
-    # response keeps its meaning ("all functions may be needed"); otherwise only
-    # names that actually exist are kept (deduplicated, model order preserved).
-    if not function_list:
-        selected_functions = list(FUNCTION_DICT.keys())
-    else:
-        selected_functions = []
-        for name in function_list:
-            if name in FUNCTION_DICT and name not in selected_functions:
-                selected_functions.append(name)
-        for f in IMPORTANT_FUNC:
-            if f not in selected_functions:
-                selected_functions.append(f)
-
-    yield {"type": "done", "content": full_content, "selected_functions": selected_functions, "solved": False, "prompt_length": prompt_length}

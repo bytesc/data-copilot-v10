@@ -137,9 +137,8 @@ N = min(base_limit, cap, round(base_limit * factor))   # 且不小于 1
 
 | 调用点 | 削减的块 | 方式 |
 |--------|----------|------|
-| `sql_code.filter_db_fields` / `filter_db_fields_stream` | `_build_filter_prompt(level)` 内截 schema + question | 非流式 / 流式 |
 | `data_explanation.get_llm_data_explanation_func` | 只截 `question`；data 已按 `max_length` 采样，不重复采样 | 非流式 |
-| `get_function_info.get_function_info` / `filter_functions_stream` | `get_function_prompt(level)` 截 `FUNCTION_DESCRIPTION` + question | 非流式 / 流式 |
+| `get_function_info.get_function_info` | `get_function_prompt(level)` 截 `FUNCTION_DESCRIPTION` + question | 非流式 |
 | `plain_chat.get_plain_chat` / `get_plain_chat_stream` | 截库结构 + question（prompt 已不含函数目录） | 非流式 / 流式 |
 | `data_comment.get_llm_data_comment_func` | 截输入文本 + 表结构 | 非流式 |
 | `llm_predict_hdb` | 截 `search_conditions` + `hdb_price_history`（DB 查询结果，最大块） | 非流式 |

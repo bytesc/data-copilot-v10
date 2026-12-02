@@ -502,22 +502,6 @@ data: {"type":"chunk","content":"..."}
 data: {"type":"done","content":""}
 ```
 
-### POST `/api/filter-db-fields/stream/`
-
-使用 LLM 筛选与问题相关的数据库字段。
-
-**请求体 — `AgentInput`**
-
-**事件**: `status`, `chunk`, `done`, `error`（先发若干 `status`，再流式 `chunk`，最后要么 `done` 要么 `error`）
-
-### POST `/api/filter-functions/stream/`
-
-使用 LLM 筛选相关的 Python 函数。
-
-**请求体 — `AgentInput`**
-
-**事件**: `status`, `chunk`, `done`（先发 `status`，再流式 `chunk`，最后 `done`；不会发出 `error` 事件）
-
 ---
 
 ## 5. 图表与工具
@@ -594,10 +578,6 @@ data: {"type":"done","content":""}
   "msg": "Table comments fetched successfully"
 }
 ```
-
-### POST `/api/filter-db-fields/` (非流式)
-
-与流式版本相同，但返回完整响应而非 SSE。
 
 ---
 

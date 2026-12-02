@@ -79,8 +79,6 @@ _LLM_ENDPOINT_PREFIXES = (
     "/api/observe/stream/",
     "/api/generate-and-execute/stream/",
     "/api/plain-chat/stream/",
-    "/api/filter-db-fields/",
-    "/api/filter-functions/stream/",
     "/api/generate-document/stream/",
     "/api/generate-document/generate-yaml-outline/",
     "/upload-txt/",
@@ -855,8 +853,6 @@ async def exe_sql(request: Request, user_input: AgentInput):
 
 from agent.tools.copilot.utils.read_db import get_rows_from_all_tables, get_table_comments_dict, execute_select, \
     get_all_comments
-from agent.tools.copilot.sql_code import filter_db_fields, filter_db_fields_stream
-from agent.tools.get_function_info import filter_functions_stream
 from agent.tools.tools_def import engine, read_engine, read_only_engine, llm
 
 
@@ -917,103 +913,6 @@ async def table_comments(request: Request):
         "msg": "Table comments fetched successfully"
     }
     return JSONResponse(content=processed_data)
-
-
-@app.post("/api/filter-db-fields/")
-async def filter_db_fields_api(request: Request, user_input: AgentInput):
-    loop = asyncio.get_event_loop()
-
-    def _timed_filter_db_fields(question, engine_, llm_, tables):
-        with perf_context("/api/filter-db-fields/"):
-            return filter_db_fields(question, engine_, llm_, tables)
-
-    selected_fields = await loop.run_in_executor(
-        executor,
-        _run_in_llm_context(
-            _timed_filter_db_fields,
-            user_input.question,
-            read_only_engine,
-            llm,
-            user_input.tables,
-        ),
-    )
-    if selected_fields is not None:
-        processed_data = {
-            "ans": selected_fields,
-            "type": "success",
-            "msg": "Fields filtered successfully"
-        }
-    else:
-        processed_data = {
-            "ans": {},
-            "type": "error",
-            "msg": "Fields filtering failed"
-        }
-    return JSONResponse(content=processed_data)
-
-
-@perf_api("/api/filter-db-fields/stream/")
-def _event_stream_filter_db_fields(question: str, tables: Optional[List[str]], session_id: str = "", request_url: str = "", request_json: str = ""):
-    full_content = ""
-    prompt_length = 0
-    error_msg = ""
-    for event in filter_db_fields_stream(question, read_only_engine, llm, tables):
-        if event.get("type") == "chunk":
-            full_content += event.get("content", "")
-        if event.get("type") in ("done", "error"):
-            prompt_length = event.get("prompt_length", 0)
-        if event.get("type") == "error":
-            error_msg = event.get("content") or "Field filtering parsing failed"
-        yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-    if error_msg:
-        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="error", msg=str(error_msg)[:500], prompt_length=prompt_length)
-    else:
-        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
-
-
-@app.post("/api/filter-db-fields/stream/")
-async def filter_db_fields_stream_api(request: Request, user_input: AgentInput):
-    return StreamingResponse(
-        _event_stream_filter_db_fields(user_input.question, user_input.tables, user_input.session_id or "", request.url.path, user_input.model_dump_json()),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        }
-    )
-
-
-@perf_api("/api/filter-functions/stream/")
-def _event_stream_filter_functions(question: str, session_id: str = "", request_url: str = "", request_json: str = ""):
-    full_content = ""
-    prompt_length = 0
-    error_msg = ""
-    for event in filter_functions_stream(question, llm):
-        if event.get("type") == "chunk":
-            full_content += event.get("content", "")
-        if event.get("type") in ("done", "error"):
-            prompt_length = event.get("prompt_length", 0)
-        if event.get("type") == "error":
-            error_msg = event.get("content") or "Function filtering failed"
-        yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-    if error_msg:
-        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="error", msg=str(error_msg)[:500], prompt_length=prompt_length)
-    else:
-        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
-
-
-@app.post("/api/filter-functions/stream/")
-async def filter_functions_stream_api(request: Request, user_input: AgentInput):
-    return StreamingResponse(
-        _event_stream_filter_functions(user_input.question, user_input.session_id or "", request.url.path, user_input.model_dump_json()),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        }
-    )
 
 
 @app.post("/upload-csv/")

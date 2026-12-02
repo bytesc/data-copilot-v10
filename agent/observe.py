@@ -162,7 +162,7 @@ def _event_stream_observe_impl(
 
         error_msg = "\n\nPrevious attempt failed. Output ONLY a single-line JSON object with 'description' and 'todo' fields. No markdown code blocks, no extra text, no line breaks.\n"
 
-    yield f"data: {json.dumps({'phase': 'observe', 'sub_phase': 'review', 'type': 'error', 'content': 'Failed to review after retries'}, ensure_ascii=False)}\n\n"
+    yield f"data: {json.dumps({'phase': 'observe', 'sub_phase': 'review', 'type': 'error', 'content': 'Failed to review after retries', 'fatal': True}, ensure_ascii=False)}\n\n"
 
 
 def _parse_plan_json(raw: str) -> dict | None:

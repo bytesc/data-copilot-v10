@@ -166,7 +166,7 @@ def _event_stream_think_impl(
 
         error_msg = "\n\nPrevious attempt failed. Output ONLY a single-line JSON object with 'description' and 'todo' fields. No markdown code blocks, no extra text, no line breaks.\n"
 
-    yield f"data: {json.dumps({'phase': 'think', 'type': 'error', 'content': 'Failed to generate plan after retries'}, ensure_ascii=False)}\n\n"
+    yield f"data: {json.dumps({'phase': 'think', 'type': 'error', 'content': 'Failed to generate plan after retries', 'fatal': True}, ensure_ascii=False)}\n\n"
 
 
 def _parse_plan_json(raw: str) -> dict | None:

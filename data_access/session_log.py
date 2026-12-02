@@ -5,6 +5,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.mysql import LONGTEXT
 
 from data_access.sys_db_conn import sys_engine
+from utils.sql_safety import normalize_column_type
 
 metadata = MetaData()
 
@@ -44,8 +45,8 @@ def _ensure_column_exists(engine, table_name, column_name, column_def):
         if not row:
             cursor.execute(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_def}")
         else:
-            current_type = (row[1] or "").upper()
-            target_type = column_def.split()[0].upper()
+            current_type = normalize_column_type(row[1])
+            target_type = normalize_column_type(column_def.split()[0])
             if current_type != target_type:
                 cursor.execute(f"ALTER TABLE {table_name} MODIFY COLUMN {column_name} {column_def}")
         conn.commit()

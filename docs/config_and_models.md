@@ -121,7 +121,7 @@ enable_sandbox_log: true       # 写沙箱审计日志到 sandbox_audit.log（�
 
 - **数据源**：`llm_log` 表（`total_tokens`、`created_at`）。滑动窗口固定 60 分钟，阈值由 Python 侧按本地时间计算（与写入一致）。
 - **检查粒度**：仅在**调用 LLM 的接口**入口检查**一次**（`enable_llm_log` 为 false 时直接放行）。同一次 API 请求内部的多次 LLM 调用/重试**不再检查**，但仍照常计入 `llm_log`、算进这一小时的总量。
-- **生效范围**：仅这些接口被拦截（前缀匹配）：`/api/think/stream/`、`/api/action/stream/`、`/api/act/stream/`、`/api/observe/stream/`、`/api/generate-and-execute/stream/`、`/api/plain-chat/stream/`、`/api/filter-db-fields/`（含 `/stream/`）、`/api/filter-functions/stream/`、`/api/generate-document/stream/`（含 `/unified/`、`/from-yaml/`）、`/api/generate-document/generate-yaml-outline/`、`/upload-txt/`。不调用 LLM 的接口（`exe-sql`、`db-*`、`finalize`、`yaml-to-prompt`、注释管理等）完全不受影响。
+- **生效范围**：仅这些接口被拦截（前缀匹配）：`/api/think/stream/`、`/api/action/stream/`、`/api/act/stream/`、`/api/observe/stream/`、`/api/generate-and-execute/stream/`、`/api/plain-chat/stream/`、`/api/generate-document/stream/`（含 `/unified/`、`/from-yaml/`）、`/api/generate-document/generate-yaml-outline/`、`/upload-txt/`。不调用 LLM 的接口（`exe-sql`、`db-*`、`finalize`、`yaml-to-prompt`、注释管理等）完全不受影响。
 - **超限响应**：`HTTP 429`，响应体 `{"error": "...", "code": "llm_tph_limit"}`，在 SSE 开始之前返回。前端把该错误当作 interrupt 处理（暂停当前轮，展示报错，可 Continue），不会终止会话。
 - **性能**：`llm_log.created_at` 建索引（`ix_llm_log_created_at`）；已有表在启动时自动 `ALTER TABLE ADD INDEX`（`metadata.create_all` 不会改动已存在的表）。
 - **边界**：查询失败/系统库不可用时 fail-open（放行）；日志在调用结束后才写入，因此并发或边界请求可能略微超出阈值；依赖 `enable_llm_log=true`。
@@ -262,7 +262,7 @@ JSON `POST/PUT/PATCH` 的 HTTP 请求体**必须**使用 `{meta, data}` 信封�
 | `selected_functions` | string[] | 否 | 限定的函数列表 |
 | `session_id` | string | 否 | 会话 ID |
 
-**用于**: `POST /api/generate-and-execute/stream/`、`POST /api/plain-chat/stream/`、`POST /api/filter-db-fields/stream/`、`POST /api/filter-db-fields/`、`POST /api/filter-functions/stream/`、`POST /api/exe-sql/`
+**用于**: `POST /api/generate-and-execute/stream/`、`POST /api/plain-chat/stream/`、`POST /api/exe-sql/`
 
 ### ThinkInput
 
