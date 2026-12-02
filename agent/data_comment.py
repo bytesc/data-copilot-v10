@@ -8,6 +8,26 @@ from utils.context_trim import call_with_context_retry, cap_text
 from utils.json_parse import parse_json
 
 
+def _comments_usable(result) -> bool:
+    """True when the parsed reply carries at least one usable comment.
+
+    A dict that names neither a table comment nor any column comment would apply
+    nothing, so it is treated as a bad response and retried instead of being
+    accepted as a (silent) success.
+    """
+    if not isinstance(result, dict):
+        return False
+    table_comment = result.get("table_comment")
+    if isinstance(table_comment, str) and table_comment.strip():
+        return True
+    columns = result.get("columns")
+    if isinstance(columns, dict) and any(
+        isinstance(v, str) and v.strip() for v in columns.values()
+    ):
+        return True
+    return False
+
+
 def get_llm_data_comment_func(txt, table):
     """Ask the LLM for structured comments and return them as a dict.
 
@@ -34,18 +54,27 @@ Required JSON shape:
 {"table_comment": "...", "columns": {"column_name": "comment", ...}}
 """
 
-    def build_prompt(level):
-        return UNTRUSTED_DATA_NOTICE + "\n\n" + pre_prompt + cap_text(txt, level) + "\n" + \
-            "Here is the table structure: \n" + cap_text(data_str, level) + """
+    error_msg = ""
+    result = None
+    for attempt in range(2):
+        def build_prompt(level, _error_msg=error_msg):
+            return UNTRUSTED_DATA_NOTICE + "\n\n" + pre_prompt + cap_text(txt, level) + "\n" + \
+                "Here is the table structure: \n" + cap_text(data_str, level) + """
 Only generate comments for the specified table name:
-""" + table + "\n" + end_prompt
+""" + table + "\n" + _error_msg + end_prompt
 
-    ans = call_with_context_retry(build_prompt, llm)
-    result = parse_json(ans.content)
-    if not isinstance(result, dict):
-        print("[WARNING] Data comment generation did not return valid JSON.")
-        return None
-    return result
+        ans = call_with_context_retry(build_prompt, llm)
+        result = parse_json(ans.content)
+        if _comments_usable(result):
+            return result
+        print("[WARNING] Data comment generation did not return valid, usable JSON.")
+        error_msg = (
+            "\nPrevious attempt failed: output ONLY a single valid JSON object "
+            "(no code block, no explanations) with the shape "
+            "{\"table_comment\": \"...\", \"columns\": {\"column_name\": \"comment\"}}, "
+            "using only column names that exist in the table structure above.\n"
+        )
+    return None
 
 
 def _apply_table_comments(engine, table_name, data):

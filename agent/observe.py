@@ -167,12 +167,17 @@ def _event_stream_observe_impl(
 
 def _parse_plan_json(raw: str) -> dict | None:
     result = parse_json(raw)
-    if isinstance(result, dict):
-        return {
-            "description": result.get("description", raw),
-            "todo": result.get("todo") or [],
-        }
-    return None
+    if not isinstance(result, dict):
+        return None
+    description = result.get("description", raw)
+    todo = result.get("todo", [])
+    if todo is None:
+        todo = []
+    # A present field of the wrong type is a bad response and must trigger the
+    # targeted retry; only a missing field falls back to its default.
+    if not isinstance(description, str) or not isinstance(todo, list):
+        return None
+    return {"description": description, "todo": todo}
 
 
 @router.post("/api/observe/stream/")

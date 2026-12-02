@@ -133,14 +133,44 @@ No database query needed (only for pure conversation):
 ```"""
 
 
+def _is_valid_selected_fields(result) -> bool:
+    """True when a parsed selection has the expected {table: [columns]} shape.
+
+    Used by both the streaming and non-streaming filters to decide when a model
+    reply is usable: a dict whose values (except the ``__no_db__`` flag) are
+    column lists. A wrong-typed value is treated as a failed parse so the caller
+    retries with a targeted hint instead of passing a malformed selection on.
+    """
+    if not isinstance(result, dict):
+        return False
+    for key, value in result.items():
+        if key == "__no_db__":
+            continue
+        if not isinstance(value, list):
+            return False
+    return True
+
+
+_RETRY_HINT = (
+    "\n\nPrevious attempt failed to produce valid JSON. Output ONLY a valid JSON "
+    "object mapping table names to their column lists (use [] for all columns of a "
+    "table), inside a single ```json code block.\n"
+)
+
+
 def filter_db_fields(question, engine, llm, tables=None, retries=2):
+    error_msg = ""
     for attempt in range(retries):
-        response = call_with_context_retry(lambda lvl: _build_filter_prompt(question, engine, tables, level=lvl), llm)
+        response = call_with_context_retry(
+            lambda lvl: _build_filter_prompt(question, engine, tables, level=lvl) + error_msg,
+            llm,
+        )
         result = parse_selected_fields_json(response.content)
-        if result is not None and isinstance(result, dict):
+        if _is_valid_selected_fields(result):
             logging.info(f"filter_db_fields: Question: {question}\nResult: {result}\n")
             return result
         print(f"filter_db_fields parse failed (attempt {attempt+1}), raw: {response.content[:200]}")
+        error_msg = _RETRY_HINT
 
     return None
 
@@ -149,19 +179,28 @@ def filter_db_fields_stream(question, engine, llm, tables=None):
     yield {"type": "status", "content": "Analyzing database structure..."}
     yield {"type": "status", "content": "Filtering relevant tables and fields..."}
 
-    prompt = _build_filter_prompt(question, engine, tables)
-    prompt_length = len(prompt)
+    prompt_length = len(_build_filter_prompt(question, engine, tables))
+
+    error_msg = ""
     full_content = ""
+    for attempt in range(2):
+        if attempt > 0:
+            yield {"type": "status", "content": "Parsing failed, re-analyzing fields..."}
+        full_content = ""
+        for chunk, _ in stream_with_context_retry(
+            lambda lvl: _build_filter_prompt(question, engine, tables, level=lvl) + error_msg,
+            llm,
+        ):
+            if not chunk:
+                continue
+            full_content += chunk
+            yield {"type": "chunk", "content": chunk}
 
-    for chunk, _ in stream_with_context_retry(lambda lvl: _build_filter_prompt(question, engine, tables, level=lvl), llm):
-        if not chunk:
-            continue
-        full_content += chunk
-        yield {"type": "chunk", "content": chunk}
+        result = parse_selected_fields_json(full_content)
+        if _is_valid_selected_fields(result):
+            logging.info(f"filter_db_fields_stream: Question: {question}\nResult: {result}\n")
+            yield {"type": "done", "content": full_content, "selected_fields": result, "prompt_length": prompt_length}
+            return
+        error_msg = _RETRY_HINT
 
-    result = parse_selected_fields_json(full_content)
-    if result is not None and isinstance(result, dict):
-        logging.info(f"filter_db_fields_stream: Question: {question}\nResult: {result}\n")
-        yield {"type": "done", "content": full_content, "selected_fields": result, "prompt_length": prompt_length}
-    else:
-        yield {"type": "error", "content": "Field filtering parsing failed", "selected_fields": None, "prompt_length": prompt_length}
+    yield {"type": "error", "content": "Field filtering parsing failed", "selected_fields": None, "prompt_length": prompt_length}

@@ -1087,11 +1087,24 @@ def _parse_mcp_explore_json(raw: str) -> dict | None:
     result = parse_json(raw)
     if not isinstance(result, dict) or "selected_tools" not in result:
         return None
-    # Require a list; a non-list value (e.g. a string) would otherwise be
-    # iterated downstream and crash the selected-tool detail builder.
-    if not isinstance(result["selected_tools"], list):
+    raw_tools = result.get("selected_tools")
+    # Require a list of {server, name} objects; a non-list value or a bare
+    # string element would otherwise be iterated/attribute-accessed downstream
+    # and crash the selected-tool detail builder, bypassing the parse-retry.
+    if not isinstance(raw_tools, list):
         return None
-    return result
+    selected_tools = []
+    for item in raw_tools:
+        if not isinstance(item, dict):
+            return None
+        server = item.get("server")
+        name = item.get("name")
+        if not isinstance(server, str) or not isinstance(name, str):
+            return None
+        if not server.strip() or not name.strip():
+            return None
+        selected_tools.append({"server": server.strip(), "name": name.strip()})
+    return {"selected_tools": selected_tools, "plan": result.get("plan", "")}
 
 
 def _execute_single_mcp_tool(server_name: str, tool_name: str, tool_params: dict) -> dict:

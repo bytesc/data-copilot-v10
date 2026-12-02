@@ -490,9 +490,15 @@ def _parse_outline_json(raw: str) -> dict:
     from utils.context_trim import parse_json
     result = parse_json(raw)
     if isinstance(result, dict):
+        raw_parts = result.get("parts")
+        parts = (
+            [p for p in raw_parts if isinstance(p, dict) and p.get("heading")]
+            if isinstance(raw_parts, list) else []
+        )
+        title = result.get("title")
         return {
-            "title": result.get("title", "Summary Document"),
-            "parts": result.get("parts", [])
+            "title": title if isinstance(title, str) and title.strip() else "Summary Document",
+            "parts": parts,
         }
     return {"title": "Summary Document", "parts": []}
 
@@ -563,7 +569,7 @@ def _event_stream_generate_document(conversation_history: List[dict], session_id
 
     yield f"data: {json.dumps({'phase': 'outline', 'type': 'msg', 'content': 'Generating document outline...'}, ensure_ascii=False)}\n\n"
 
-    def build_outline_prompt(level):
+    def build_outline_prompt(level, error_msg=""):
         ctx, bb = _doc_context(conversation_history, session_id, level)
         return f"""{UNTRUSTED_DATA_NOTICE}
 
@@ -577,18 +583,26 @@ def _event_stream_generate_document(conversation_history: List[dict], session_id
 
 Conversation History:
 {ctx}
-{bb}"""
+{bb}{error_msg}"""
 
-    outline_prompt = build_outline_prompt(0)
-
+    outline = {"title": "Summary Document", "parts": []}
     outline_raw = ""
-    for chunk, _ in stream_with_context_retry(build_outline_prompt, llm, images=images):
-        if not chunk:
-            continue
-        outline_raw += chunk
-        yield f"data: {json.dumps({'phase': 'outline', 'type': 'chunk', 'content': chunk}, ensure_ascii=False)}\n\n"
+    error_msg = ""
+    for attempt in range(2):
+        if attempt > 0:
+            yield f"data: {json.dumps({'phase': 'outline', 'type': 'msg', 'content': 'Parsing failed, re-generating outline...'}, ensure_ascii=False)}\n\n"
+        outline_raw = ""
+        for chunk, _ in stream_with_context_retry(lambda lvl: build_outline_prompt(lvl, error_msg), llm, images=images):
+            if not chunk:
+                continue
+            outline_raw += chunk
+            yield f"data: {json.dumps({'phase': 'outline', 'type': 'chunk', 'content': chunk}, ensure_ascii=False)}\n\n"
 
-    outline = _parse_outline_json(outline_raw)
+        outline = _parse_outline_json(outline_raw)
+        if outline.get("parts"):
+            break
+        error_msg = "\n\nPrevious attempt failed: output ONLY a valid JSON object with the shape {\"title\": \"...\", \"parts\": [{\"heading\": \"...\", \"description\": \"...\"}]} and a non-empty parts list. No markdown code block, no extra text.\n"
+
     yield f"data: {json.dumps({'phase': 'outline', 'type': 'done', 'content': outline_raw, 'outline': outline}, ensure_ascii=False)}\n\n"
 
     parts = outline.get("parts", [])
