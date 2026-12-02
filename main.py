@@ -956,13 +956,19 @@ async def filter_db_fields_api(request: Request, user_input: AgentInput):
 def _event_stream_filter_db_fields(question: str, tables: Optional[List[str]], session_id: str = "", request_url: str = "", request_json: str = ""):
     full_content = ""
     prompt_length = 0
+    error_msg = ""
     for event in filter_db_fields_stream(question, read_only_engine, llm, tables):
         if event.get("type") == "chunk":
             full_content += event.get("content", "")
         if event.get("type") in ("done", "error"):
             prompt_length = event.get("prompt_length", 0)
+        if event.get("type") == "error":
+            error_msg = event.get("content") or "Field filtering parsing failed"
         yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-    record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
+    if error_msg:
+        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="error", msg=str(error_msg)[:500], prompt_length=prompt_length)
+    else:
+        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
 
 
 @app.post("/api/filter-db-fields/stream/")
@@ -982,13 +988,19 @@ async def filter_db_fields_stream_api(request: Request, user_input: AgentInput):
 def _event_stream_filter_functions(question: str, session_id: str = "", request_url: str = "", request_json: str = ""):
     full_content = ""
     prompt_length = 0
+    error_msg = ""
     for event in filter_functions_stream(question, llm):
         if event.get("type") == "chunk":
             full_content += event.get("content", "")
-        if event.get("type") == "done":
+        if event.get("type") in ("done", "error"):
             prompt_length = event.get("prompt_length", 0)
+        if event.get("type") == "error":
+            error_msg = event.get("content") or "Function filtering failed"
         yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
-    record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
+    if error_msg:
+        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="error", msg=str(error_msg)[:500], prompt_length=prompt_length)
+    else:
+        record_session_operation(session_id, request_url, request_json, ans=full_content, result_type="success", prompt_length=prompt_length)
 
 
 @app.post("/api/filter-functions/stream/")

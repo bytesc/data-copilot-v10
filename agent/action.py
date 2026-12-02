@@ -313,7 +313,10 @@ def _event_stream_action_impl(
         prompt_length=len(prompt)
     )
     error_content = action_result.get("error", "unknown")
-    yield f"data: {json.dumps({'phase': 'action', 'type': 'error', 'content': f'Action failed: {error_content}'}, ensure_ascii=False)}\n\n"
+    # No action decision was produced this cycle. Mark the error fatal so the
+    # client stops instead of falling back to the previous cycle's decision and
+    # replaying it.
+    yield f"data: {json.dumps({'phase': 'action', 'type': 'error', 'content': f'Action failed: {error_content}', 'fatal': True}, ensure_ascii=False)}\n\n"
 
 
 def _extract_images(item: dict):

@@ -171,6 +171,11 @@ def _action_region_payload(action: str, act_data: dict) -> Optional[Dict[str, An
             "summary": act_data.get("summary", ""),
         }
     if action == "explore_mcp":
+        # A failed parse / failed exploration must not overwrite the region with
+        # an empty selection; keep the previous MCP region (mirrors
+        # explore_schema / explore_functions / explore_base_knowledge).
+        if act_data.get("parse_failed"):
+            return None
         return {
             "selected_tools": act_data.get("selected_tools", []),
             "explore_plan": act_data.get("explore_plan", ""),

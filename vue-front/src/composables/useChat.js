@@ -387,6 +387,8 @@ function historyToText(history) {
 
     let rawDecision = ''
     let thinking = ''
+    let gotDecision = false
+    let failed = false
     const gen = actionStream({
       question: question.value,
       conversation_history: conversationHistory.value,
@@ -400,15 +402,24 @@ function historyToText(history) {
         thinking += event.content
         updateStreamingThinking(msgId, thinking)
       } else if (event.type === 'done') {
+        gotDecision = true
         updateStreamingMessage(msgId, rawDecision, false)
       } else if (event.type === 'error') {
         updateStreamingMessage(msgId, event.content, false, true)
         if (!event.silent) showErrorToast('Request failed')
-        if (isRateLimitedEvent(event)) interruptRequested.value = true
+        if (isRateLimitedEvent(event)) {
+          interruptRequested.value = true
+        } else {
+          failed = true
+        }
       } else if (event.type === 'history') {
         handleHistoryEvent(event.history)
       }
     }
+    // No decision was produced this cycle (parse failure or transport error):
+    // return an empty result so the loop stops with an error instead of
+    // replaying the previous cycle's action_decision.
+    if (failed || !gotDecision) return {}
     const lastAction = [...conversationHistory.value].reverse().find(e => e.type === 'action_decision')
     return lastAction?.content || {}
   }

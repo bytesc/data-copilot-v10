@@ -199,6 +199,8 @@ def _build_act_entries(action: str, act_data: dict) -> List[dict]:
             entry["selected_tools"] = act_data["selected_tools"]
         if act_data.get("explore_plan"):
             entry["explore_plan"] = act_data["explore_plan"]
+        if act_data.get("parse_failed"):
+            entry["error"] = act_data.get("error") or "explore_mcp failed; previous selection preserved"
         entries.append(entry)
     elif action == "exe_mcp":
         entry = {"role": "assistant", "type": "act", "action": "exe_mcp"}
@@ -417,7 +419,23 @@ Example:
         if isinstance(selected_fields, dict):
             explore_plan = selected_fields.pop("plan", "")
             selected_guide_keys = selected_fields.pop("selected_guides", []) or []
-            tables_dict = selected_fields.pop("tables", selected_fields) if "tables" in selected_fields else selected_fields
+            if "tables" in selected_fields:
+                tables_dict = selected_fields.pop("tables")
+            else:
+                tables_dict = selected_fields
+            if not isinstance(tables_dict, dict):
+                # A wrong-typed "tables" value (e.g. a bare list of table names)
+                # is a bad model response, like unparseable JSON: feed it back and
+                # retry via this loop instead of committing a bogus selection or
+                # silently widening to the whole schema. If it never becomes
+                # valid, the loop falls through and keeps the previous selection.
+                error_msg = (
+                    "\n\nPrevious attempt failed: the \"tables\" field must be a JSON "
+                    "object mapping table names to column lists, e.g. "
+                    "{\"tables\": {\"users\": [\"id\", \"name\"]}}. "
+                    "Output ONLY a valid JSON object.\n"
+                )
+                continue
 
             no_db_needed = bool(tables_dict.get("__no_db__")) or bool(selected_fields.get("__no_db__"))
             if tables_dict and not no_db_needed:
@@ -729,9 +747,20 @@ def _act_generate_document(conversation_history, session_id, title: str = "", re
     if file_name:
         static_url = config_data["static_path"].rstrip("/")
         static_folder = "tmp_imgs"
-        download_url_md = f"{static_url}/{static_folder}/{file_name}.md"
-        download_url_docx = f"{static_url}/{static_folder}/{file_name}.docx"
-        download_url_pdf = f"{static_url}/{static_folder}/{file_name}.pdf"
+
+        def _download_url(key, ext):
+            # The generator's done event already carries the real URLs and leaves
+            # docx/pdf empty when that conversion failed. Trust the event when the
+            # field is present so the history never advertises a file that was not
+            # produced; fall back to the conventional URL only when the event
+            # lacks the field entirely.
+            if key in last_event:
+                return last_event.get(key) or ""
+            return f"{static_url}/{static_folder}/{file_name}.{ext}"
+
+        download_url_md = _download_url("download_url_md", "md")
+        download_url_docx = _download_url("download_url_docx", "docx")
+        download_url_pdf = _download_url("download_url_pdf", "pdf")
     else:
         download_url_md = download_url_docx = download_url_pdf = ""
     return {
@@ -910,8 +939,10 @@ def _act_explore_mcp(build_question, session_id: str, params: dict, request_json
 
     all_servers_config = load_mcp_servers()
     if not all_servers_config:
+        # A failed exploration must not overwrite the MCP region with an empty
+        # selection; keep the previous selection (mirrors the other explore_*).
         yield f"data: {json.dumps({'phase': 'act', 'sub_phase': 'explore_mcp', 'type': 'error', 'content': 'No MCP servers configured'}, ensure_ascii=False)}\n\n"
-        return {"selected_tools": [], "catalog": "", "tool_detail": "", "explore_plan": "", "error": "No MCP servers configured"}
+        return {"parse_failed": True, "selected_tools": None, "catalog": "", "tool_detail": "", "explore_plan": "", "error": "No MCP servers configured"}
 
     all_tools = []
     failed_servers = []
@@ -934,8 +965,10 @@ def _act_explore_mcp(build_question, session_id: str, params: dict, request_json
 
     if not all_tools:
         err = "All MCP servers failed to connect: " + ", ".join(failed_servers) if failed_servers else "No MCP servers provided any tools"
+        # A failed exploration must not overwrite the MCP region with an empty
+        # selection; keep the previous selection (mirrors the other explore_*).
         yield f"data: {json.dumps({'phase': 'act', 'sub_phase': 'explore_mcp', 'type': 'error', 'content': err}, ensure_ascii=False)}\n\n"
-        return {"selected_tools": [], "catalog": "", "tool_detail": "", "explore_plan": "", "error": err}
+        return {"parse_failed": True, "selected_tools": None, "catalog": "", "tool_detail": "", "explore_plan": "", "error": err}
 
     catalog_lines = ["## MCP Tool Catalog\n"]
     for t in all_tools:
@@ -1009,6 +1042,13 @@ If no tools are needed, return {{"selected_tools": [], "plan": "No MCP tools nee
             break
 
         error_msg = "\n\nPrevious attempt failed to produce valid JSON. Output ONLY a single JSON object with a 'selected_tools' array (objects with 'server' and 'name') and a 'plan' string. No markdown code block, no extra text.\n"
+    else:
+        # Parse failure: do NOT overwrite the MCP region with an empty selection,
+        # so a previously valid selection is preserved (mirrors explore_schema /
+        # explore_functions / explore_base_knowledge).
+        parse_error = "Failed to parse MCP tool selection after retries; keeping previous selection"
+        yield f"data: {json.dumps({'phase': 'act', 'sub_phase': 'explore_mcp', 'type': 'error', 'content': parse_error}, ensure_ascii=False)}\n\n"
+        return {"parse_failed": True, "selected_tools": None, "explore_plan": "", "tool_detail": "", "catalog": catalog, "error": parse_error}
 
     if selected_tools:
         selected_lines = ["## Selected MCP Tools\n"]
@@ -1045,9 +1085,13 @@ If no tools are needed, return {{"selected_tools": [], "plan": "No MCP tools nee
 def _parse_mcp_explore_json(raw: str) -> dict | None:
     from utils.context_trim import parse_json
     result = parse_json(raw)
-    if isinstance(result, dict) and "selected_tools" in result:
-        return result
-    return None
+    if not isinstance(result, dict) or "selected_tools" not in result:
+        return None
+    # Require a list; a non-list value (e.g. a string) would otherwise be
+    # iterated downstream and crash the selected-tool detail builder.
+    if not isinstance(result["selected_tools"], list):
+        return None
+    return result
 
 
 def _execute_single_mcp_tool(server_name: str, tool_name: str, tool_params: dict) -> dict:
