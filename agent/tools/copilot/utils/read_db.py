@@ -2,6 +2,10 @@ import pandas as pd
 from sqlalchemy import text, inspect
 from sqlalchemy.exc import SQLAlchemyError
 
+# Single canonical identifier-quoting helper (see utils/sql_safety.py); the
+# previous local copy duplicated the same backtick-doubling logic.
+from utils.sql_safety import quote_ident as _quote_ident
+
 tables_data = None
 
 
@@ -40,11 +44,6 @@ def get_all_table_names(engine):
 #             continue
 #
 #     return first_five_rows
-def _quote_ident(name):
-    """Quote a MySQL identifier, doubling embedded backticks."""
-    return "`" + str(name).replace("`", "``") + "`"
-
-
 def _filter_real_tables(inspector, tables):
     """Intersect a caller-supplied table list with the real database tables.
 

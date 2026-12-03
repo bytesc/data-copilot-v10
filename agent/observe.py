@@ -13,7 +13,7 @@ from data_access.session_log import record_session_operation
 from utils.front_utils import history_to_text
 from utils.prompt_guard import UNTRUSTED_DATA_NOTICE
 from utils.blackboard import blackboard_section, blackboard_input_images_from_history, last_act_action
-from utils.context_trim import prepare_trimmed_context, save_session_step, parse_json_raw, parse_json, stream_with_context_retry
+from utils.context_trim import prepare_trimmed_context, save_session_step, parse_json_raw, parse_plan_json, stream_with_context_retry
 from utils.get_config import config_data
 from utils.perf_log import perf_api
 
@@ -146,7 +146,7 @@ def _event_stream_observe_impl(
             if reasoning:
                 yield f"data: {json.dumps({'phase': 'observe', 'type': 'reasoning_chunk', 'content': reasoning}, ensure_ascii=False)}\n\n"
 
-        plan_result = _parse_plan_json(raw)
+        plan_result = parse_plan_json(raw)
         if plan_result is not None:
             yield f"data: {json.dumps({'phase': 'observe', 'type': 'done', 'content': raw, 'plan_result': plan_result}, ensure_ascii=False)}\n\n"
 
@@ -163,21 +163,6 @@ def _event_stream_observe_impl(
         error_msg = "\n\nPrevious attempt failed. Output ONLY a single-line JSON object with 'description' and 'todo' fields. No markdown code blocks, no extra text, no line breaks.\n"
 
     yield f"data: {json.dumps({'phase': 'observe', 'sub_phase': 'review', 'type': 'error', 'content': 'Failed to review after retries', 'fatal': True}, ensure_ascii=False)}\n\n"
-
-
-def _parse_plan_json(raw: str) -> dict | None:
-    result = parse_json(raw)
-    if not isinstance(result, dict):
-        return None
-    description = result.get("description", raw)
-    todo = result.get("todo", [])
-    if todo is None:
-        todo = []
-    # A present field of the wrong type is a bad response and must trigger the
-    # targeted retry; only a missing field falls back to its default.
-    if not isinstance(description, str) or not isinstance(todo, list):
-        return None
-    return {"description": description, "todo": todo}
 
 
 @router.post("/api/observe/stream/")

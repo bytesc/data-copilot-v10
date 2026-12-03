@@ -3,14 +3,31 @@ from typing import Callable, Iterator, List, Optional, Tuple
 from data_access.observe_log import save_session_context
 from utils.json_parse import parse_json
 from utils.blackboard import is_blackboard_entry
-
-
-FRONTEND_ACTIONS = {"ask_question", "ask_choice", "summary_and_pause", "attempt_completion"}
+from utils.front_utils import FRONTEND_ACTIONS  # single source, shared with history_to_text
 
 
 def parse_json_raw(raw: str) -> dict:
     result = parse_json(raw)
     return result if result is not None else {}
+
+
+def parse_plan_json(raw: str) -> Optional[dict]:
+    """Parse a Think/Observe plan reply: ``{"description", "todo"}``.
+
+    A present field of the wrong type is a bad response and must trigger the
+    caller's targeted retry; only a missing field falls back to its default.
+    Returns ``None`` when the reply is not a usable plan object.
+    """
+    result = parse_json(raw)
+    if not isinstance(result, dict):
+        return None
+    description = result.get("description", raw)
+    todo = result.get("todo", [])
+    if todo is None:
+        todo = []
+    if not isinstance(description, str) or not isinstance(todo, list):
+        return None
+    return {"description": description, "todo": todo}
 
 HISTORY_RETENTION = {
     "think": 3,                        # think 阶段 LLM 输出的分析计划

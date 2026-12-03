@@ -34,6 +34,7 @@ from data_access.db_conn import engine
 from utils.get_config import config_data
 from utils.image_ingest import ingest_uploaded_images
 from utils.column_ddl import build_column_comment_sql, build_table_comment_sql
+from utils.sql_safety import quote_ident as _sql_quote_ident
 
 from agent.agent import  generate_and_execute_stream, get_db
 from utils.process_file import process_file_content
@@ -99,11 +100,14 @@ def _quote_ident(name):
 
     Only use on identifiers that have already been validated against the real
     schema (see ``_require_table``); the doubling then guarantees the name
-    cannot break out of the identifier quoting.
+    cannot break out of the identifier quoting. Delegates to the shared
+    ``utils.sql_safety.quote_ident`` and maps its ``ValueError`` to HTTP 400 so
+    the endpoint behaviour is unchanged.
     """
-    if not isinstance(name, str) or not name:
+    try:
+        return _sql_quote_ident(name)
+    except ValueError:
         raise HTTPException(status_code=400, detail="Invalid SQL identifier")
-    return "`" + name.replace("`", "``") + "`"
 
 
 def _require_table(inspector, table_name):
